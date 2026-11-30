@@ -29,7 +29,7 @@ Optional extras (all off by default, the app works without them):
 | 💬 **Word Echo** | Same content word in A (inside the window) and B, word timing confidence ≥ 0.6, tempos within 8% | A's last copy of the word echoes out; B comes in singing the same word one bar later |
 | ⚡ **Drop Swap** | A's build-up ends on a phrase line, B has a detected drop, tempos within 6% | A's riser, then B's drop lands on beat 1 instead of A's |
 | 🔒 **Beat Lock** | Tempos within 4%, A in a loud bar, B has a drums-only section with a ≥ 70% similar kick pattern | B's drums slide under A, bass swaps on the one, A's melody filters away |
-| ≋ **Phrase Blend** | Tempos within 8% (half/double time OK) | 32-beat blend (16 at peak): B rises bass-cut, bass swap, A fades with treble roll-off |
+| ≋ **Phrase Blend** | Tempos within 8% (half/double time OK) | 32-beat blend (16 at peak): B rises bass-cut, bass swap, A fades with treble roll-off. B enters on its intro or mid-song on a drums section, chorus or drop |
 | ◌ **Echo Out** | Always (fallback) | A's last beat rolls into a delay tail; B starts clean on its intro |
 | ⌁ **Filter Cut** | Tempos too far apart | High-pass sweep on A over 8 beats |
 
@@ -44,7 +44,7 @@ vocals are low. The window starts at the play-length target (a minimum — the D
 
 **Blend now**: click = the next right point within 16 beats; hold 0.6 s = instant switch on the next bar.
 
-**Requests** are never mixed into the song that was playing when asked. The DJ plans a runway of 1–2 bridge
+**Requests** play like any other song (normal play length) and can enter mid-song where the beat or a shared word lines up. They are never mixed into the song that was playing when asked. The DJ plans a runway of 1–2 bridge
 songs (each hop ≤ 5% tempo gap, rated by its weakest hop), shows it as a card and a dotted line on the tempo
 timeline, analyses bridge candidates near the needed tempo first, and re-plans after each bridge starts.
 

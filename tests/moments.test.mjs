@@ -75,3 +75,13 @@ test('cooldown: a second Word Echo within 3 transitions is penalised', () => {
   assert.equal(finalScore(10, m, 100, ['wordEcho', 'phraseBlend']) + 4, finalScore(10, m, 100, ['phraseBlend', 'beatLock']));
   assert.equal(finalScore(10, m, 80, []), 10 + 0.8 * 8 - 0.05 * 20);
 });
+
+test('Phrase Blend can bring B in mid-song on its drop (not only its intro), never in the last 90 s', () => {
+  const A = song('A', { layout }), B = song('B', { bpm: 125, layout });
+  const pb = findMoments(A, B, { effA: 124, earliest: 75, latest: 80, minStartPos: 0, energyMatch: 0.5, allow: new Set(['phraseBlend']) })[0];
+  assert.ok(pb, 'phrase blend found');
+  const drop1 = B.an.sections.find(s => s.type === 'drop');
+  assert.equal(pb.meta.bEntry, drop1.start, `B enters on its drop: ${pb.reason}`);
+  assert.ok(Math.abs(pb.bOffset - (drop1.start + pb.lead * B.an.beatLen)) < 1e-9);
+  assert.ok(pb.meta.bEntry < B.an.duration - 90);
+});

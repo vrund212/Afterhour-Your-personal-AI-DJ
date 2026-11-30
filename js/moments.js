@@ -90,19 +90,30 @@ export function findMoments(A, B, ctx) {
   for (const p of points) {
     const prevBuild = p.prev?.type === 'build';
     const cut = cutsLine(A, p.pos);
-    // ---- Phrase Blend (current behaviour as a recipe)
+    // ---- Phrase Blend: B can enter on its intro, or mid-song where its beat / vocals are right
+    //      (a drums-only section, the start of a chorus or drop), never mid-line
     if (allow('phraseBlend') && !prevBuild && !cut && tO.diff <= TUNE.limits.phraseBlend) {
+      const entries = [{ pos: bn.mixIn, bonus: 0, label: 'its intro' }];
+      for (const sec of bn.sections) {
+        if (sec.start <= bn.mixIn + 1) continue;
+        if (sec.drums) entries.push({ pos: sec.start, bonus: 0.4, label: `its drums at ${fmt(sec.start)}` });
+        else if (sec.type === 'chorus' || sec.type === 'drop') entries.push({ pos: sec.start, bonus: 0.6, label: `its ${sec.type} at ${fmt(sec.start)}` });
+      }
+      let best = null;
       for (const L of ctx.peak ? [16, 8] : [32, 16, 8]) {
         const h = L / 2;
         if (p.pos + h * an.beatLen > an.duration - 0.3 || !startsOk(p.pos, h) || !vocalsLow(an, p.beat - h, p.beat + h, TUNE.vocalMax)) continue;
-        const bEntry = bn.mixIn; if (!entryOk(bEntry)) break;
-        push(base('phraseBlend', p, {
-          lead: h, tail: h, mult: tO.mult, rateB: tO.r, synced: true, bOffset: bEntry + h * bn.beatLen / tO.mult,
-          score: 3 + closeness(tO.diff, TUNE.limits.phraseBlend) * 2 + (ctx.energyMatch ?? 0.5) + p.bonus,
-          reason: `${L}-beat blend at the ${p.label}, ${bpmTxt}`, meta: { L },
-        }));
-        break;
+        for (const e of entries) {
+          if (!entryOk(e.pos)) continue;
+          const score = 3 + closeness(tO.diff, TUNE.limits.phraseBlend) * 2 + (ctx.energyMatch ?? 0.5) + p.bonus + e.bonus;
+          if (!best || score > best.score) best = { e, L, h, score };
+        }
+        if (best) break;
       }
+      if (best) push(base('phraseBlend', p, {
+        lead: best.h, tail: best.h, mult: tO.mult, rateB: tO.r, synced: true, bOffset: best.e.pos + best.h * bn.beatLen / tO.mult,
+        score: best.score, reason: `${best.L}-beat blend at the ${p.label}; B enters on ${best.e.label}, ${bpmTxt}`, meta: { L: best.L, bEntry: best.e.pos },
+      }));
     }
     // ---- Beat Lock
     if (allow('beatLock') && !prevBuild && !cut && t1.diff <= TUNE.limits.beatLock) {
@@ -114,7 +125,7 @@ export function findMoments(A, B, ctx) {
           const sim = cosine(aSec.groove, s.groove); if (sim < TUNE.groove) return;
           let bars = 0; for (let j = i; j < bn.sections.length && bn.sections[j].drums; j++) bars += bn.sections[j].endBar - bn.sections[j].startBar;
           const on16 = ((p.bar - (an.gridPhase || 0)) % 16 + 16) % 16 === 0;
-          const score = sim * 4 + aLoud * 2 + (bars >= 8 ? 2 : 0.5) + closeness(t1.diff, TUNE.limits.beatLock) * 2 + (on16 ? 1 : 0) + p.bonus - (s.start > (bn.firstMainEnd ?? 0) ? 1.5 : 0) - s.start * 0.002;   // don't skip B's main part
+          const score = sim * 4 + aLoud * 2 + (bars >= 8 ? 2 : 0.5) + closeness(t1.diff, TUNE.limits.beatLock) * 2 + (on16 ? 1 : 0) + p.bonus - s.start * 0.002;
           if (!best || score > best.score) best = { s, sim, bars, score };
         });
         if (best) push(base('beatLock', p, {

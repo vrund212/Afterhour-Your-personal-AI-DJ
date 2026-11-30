@@ -57,7 +57,6 @@ export function judge(c, refDeck) {
 export function liveCtx(A, extra = {}) {
   const a = A.track, an = a.an, now = S.ctx.currentTime, posA = A.pos(now), rate = A.rate(now), entry = S.currentEntry ?? an.mixIn;
   let target = a.role === 'bridge' ? an.firstMainEnd : (S.auto && S.playLen) ? entry + S.playLen : an.outroStart;
-  if (a.role === 'request') target = S.auto && S.playLen ? Math.max(target, entry + 120) : an.outroStart;
   const earliest = Math.max(posA + TUNE.minLead * rate, target);
   return {
     effA: an.bpm * rate, target, earliest, latest: Math.max(target + TUNE.windowLatest, earliest + 1), minStartPos: posA + 0.6 * rate,
@@ -81,7 +80,7 @@ export function decide() {
   const judged = pool.map(c => ({ c, j: judge(c, A) })).sort((x, y) => y.j.s - x.j.s).slice(0, 5);
   const all = [];
   for (const { c, j } of judged) {
-    const ms = findMoments(a, c, { ...ctxA, energyMatch: energyMatch(c), bEntryMax: c.request ? c.an.duration * 0.35 : null });
+    const ms = findMoments(a, c, { ...ctxA, energyMatch: energyMatch(c) });
     for (const m of ms.slice(0, 6)) all.push({ c, j, m, f: finalScore(j.s, m, ctxA.target, S.moveLog) });
   }
   all.sort((x, y) => y.f - x.f || MOVES[y.m.type].priority - MOVES[x.m.type].priority);
@@ -235,7 +234,7 @@ export function blendNow(instant = false) {
   let m = null;
   if (!instant) {
     const ctx = liveCtx(A, { manual: true, target: posA, earliest: posA + 0.5 * rate, latest: posA + 16 * an.beatLen, minStartPos: posA + 0.25 * rate });
-    m = findMoments(A.track, c, { ...ctx, energyMatch: energyMatch(c), bEntryMax: c.request ? c.an.duration * 0.35 : null }).filter(x => x.aTime <= posA + 16 * an.beatLen + 0.01)[0] || null;
+    m = findMoments(A.track, c, { ...ctx, energyMatch: energyMatch(c) }).filter(x => x.aTime <= posA + 16 * an.beatLen + 0.01)[0] || null;
   }
   if (!m) {
     const p = nextGridPos(an, posA + 0.35 * rate, 4), tm = tempoMatch(A.effBpm(), c.an.bpm), synced = tm.diff <= 0.08;
@@ -293,7 +292,7 @@ export function planRunway() {
   const oCtx = S.transition ? hypoCtx(origin) : liveCtx(S.current);
   const hop = (from, fctx, to, strict = true) => {
     if (strict && tempoGap(fctx.effA, to.an.bpm) > 0.05) return null;
-    const m = findMoments(from, to, { ...fctx, energyMatch: 0.5, bEntryMax: to === R ? R.an.duration * 0.35 : null })[0];
+    const m = findMoments(from, to, { ...fctx, energyMatch: 0.5 })[0];
     return m ? { score: m.score, m } : null;
   };
   const X = [...S.pool.values()].filter(c => c.an && (c.status === 'ready' || c === S.next) && !c.request && c !== origin && c !== R);
