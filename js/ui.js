@@ -4,6 +4,7 @@ import { MOVES, recipeFor, compileRecipe } from './recipes.js';
 import { keyOf, keyCompat } from './keys.js';
 import { other, phaseMs, targetFor, liveCtx } from './brain.js';
 import { cosine } from './analysis-core.js';
+import { FX_LIST, activeFx, upcomingFx } from './fx.js';
 
 export const SEC_COLORS = { intro: '#7d7b88', build: '#ffb84d', drop: '#ff5c5c', chorus: '#ff8fb1', breakdown: '#5ca8ff', verse: '#4a4956', outro: '#62606c' };
 const moveLabel = m => `${MOVES[m.type].icon} ${MOVES[m.type].label}${m.type === 'wordEcho' ? ` on '${m.meta.word}'` : ''}`;
@@ -81,7 +82,7 @@ export function updateText() {
   const B = cur && other(cur), tb = B?.track;
   const gA = cur?.live ? cur.fader.gain.value : 0, gB = B?.live ? B.fader.gain.value : 0;
   $('#xfaderKnob').style.left = `${(cur === S.decks.A ? gB / (gA + gB || 1) : 1 - gB / (gA + gB || 1)) * 100}%`;
-  updateGroove(now); updateLyricLane(now);
+  updateGroove(now); updateLyricLane(now); updateFx(now);
   if (now - lastBrain > 0.5) { lastBrain = now; renderBrainNext(); }
   if (!tb) {
     $('#transitionMatch').textContent = S.started ? (S.nextLoading ? 'Loading next track…' : 'Choosing the next song + moment…') : 'Waiting';
@@ -289,6 +290,7 @@ function drawDeck(d, cv, now, color) {
   mark(an.mixIn, 'IN', '#a78bfa');
   for (const { m, chosen } of momentsFor(d)) { const x = X(m.aTime); if (x < 0 || x > w) continue; g.globalAlpha = chosen ? 1 : 0.4; mark(m.aTime, `${MOVES[m.type].icon} ${chosen ? MOVES[m.type].label.toUpperCase() : ''}`, chosen ? '#ffcf5c' : '#ffffff'); g.globalAlpha = 1; }
   if (tr && tr.to === d) mark(tr.startOffset, 'ENTRY', '#a78bfa');
+  for (const f of S.fx?.log || []) if (f.deck === d.name && f.pos != null && f.t1 > now - 4) { const x = X(f.pos); if (x < 0 || x > w) continue; const on = now >= f.t0 && now <= f.t1; g.fillStyle = on ? '#5cf2ff' : '#5cf2ff88'; g.fillRect(x - 1, 12, 2, h - band - 12); g.font = '8px DM Mono, monospace'; g.fillText(`${FX_LIST[f.name].icon} ${FX_LIST[f.name].label.toUpperCase()}`, x + 3, 20); }
   g.fillStyle = '#fff'; g.fillRect(X(pos) - 1, 0, 2, h);
   g.fillStyle = '#ffffffaa'; g.font = '8px DM Mono, monospace'; g.fillText(`${fmt(pos)} / ${fmt(an.duration)}`, w - 70, h - band - 3);
 }
@@ -440,4 +442,15 @@ function drawBlendStage(now) {
     g.beginPath(); g.arc(x, Y(vol('A', now)), 4, 0, 7); g.fillStyle = '#d3ff67'; g.fill();
     if (now >= p.startAt) { g.beginPath(); g.arc(x, Y(vol('B', now)), 4, 0, 7); g.fillStyle = '#a78bfa'; g.fill(); }
   } else if (now < t0) { g.fillStyle = '#ffffffaa'; g.font = '10px DM Mono, monospace'; g.fillText(`now ▸ blend starts in ${fmt(p.startAt - now)}`, w - 220, bot + 11); }
+}
+
+// ---------------------------------------------------------------- live FX panel
+function updateFx(now) {
+  const on = new Set(activeFx(now).map(f => f.name));
+  document.querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', on.has(b.dataset.fx)));
+  const nx = upcomingFx(now), el = $('#fxNext');
+  if (on.size) el.textContent = `FX now: ${[...on].map(n => FX_LIST[n].label).join(' + ')}`;
+  else if (nx) el.textContent = `Next FX: ${FX_LIST[nx.name].label} in ${fmt(nx.t0 - now)}`;
+  else el.textContent = S.fx?.auto ? 'Auto FX: waiting for the next musical moment…' : 'Auto FX off: plain song (buttons still work)';
+  $('#fxPanel').classList.toggle('live', on.size > 0);
 }

@@ -28,4 +28,5 @@ export const S = {
   wordIndex: new WordIndex(),
   requests: [], runway: null,
   flash: null,
+  fx: { auto: true, level: 'normal', planned: new Set(), log: [] },   // live FX while songs play
 };

@@ -8,6 +8,7 @@ import { MOVES } from './recipes.js';
 import { tempoMatch, nextGridPos, beatIndex } from './timing.js';
 import { pump, transcribeTick } from './crate.js';
 import * as hooks from './hooks.js';
+import { fxTick } from './fx.js';
 
 export const other = d => d === S.decks.A ? S.decks.B : S.decks.A;
 
@@ -167,6 +168,7 @@ export function tick() {
   if (S.waitingForNext && S.next && other(S.current).track === S.next) startNextNow();
   if (!S.transition && now - S.lastDecide >= 2) { S.lastDecide = now; decide(); if (S.runway && !S.runway.path && S.runway.req.c.an) planRunway(); }
   lockTick();
+  fxTick(now);
   if (now - S.lastTx > 5) { S.lastTx = now; transcribeTick(new Set([...S.pool.values()].filter(c => c.an && c.status === 'ready').sort((x, y) => y.textScore - x.textScore).slice(0, 8).map(c => c.id))); }
   const A = S.decks.A, B = S.decks.B, last = S.history[S.history.length - 1];
   if (!last || now - last.t >= 0.25) {

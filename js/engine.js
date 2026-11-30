@@ -27,8 +27,10 @@ export class Deck {
   }
   param(name) { return { fader: this.fader.gain, bass: this.low.gain, mid: this.mid.gain, high: this.high.gain, hp: this.hp.frequency, echoSend: this.send.gain }[name]; }
   neutral(name, deckKey) { return name === 'fader' ? (deckKey === 'B' ? 0 : 1) : name === 'hp' ? 10 : 0; }
+  // optional reverb send (post-fader) into a shared reverb bus
+  attachReverb(input) { this.rsend = this.ctx.createGain(); this.rsend.gain.value = 0; this.fader.connect(this.rsend); this.rsend.connect(input); }
   reset(t = this.ctx.currentTime, fader = 1) {
-    for (const [p, v] of [[this.low.gain, 0], [this.mid.gain, 0], [this.high.gain, 0], [this.hp.frequency, 10], [this.fader.gain, fader], [this.send.gain, 0], [this.main.gain, 1]]) {
+    for (const [p, v] of [[this.low.gain, 0], [this.mid.gain, 0], [this.high.gain, 0], [this.hp.frequency, 10], [this.fader.gain, fader], [this.send.gain, 0], [this.main.gain, 1], ...(this.rsend ? [[this.rsend.gain, 0]] : [])]) {
       p.cancelScheduledValues(t); p.setValueAtTime(v, t);
     }
     this.stopLoop();

@@ -42,6 +42,12 @@ middle of a sung line is allowed. The window starts at the play-length target (a
 (at most one Word Echo per 3 transitions, one Drop Swap per 4). The best (song, moment) pair is re-chosen every
 2 s and **locked 15 s before it starts**; then all automation is scheduled on the Web Audio clock.
 
+**Live FX** while a song plays (panel above the decks): the DJ adds effects on the beat from the song's
+structure — a build-up (noise riser + high-pass sweep + loop roll, slam on the one) into each drop/chorus, an
+echo + reverb throw into breakdowns, and (normal/party intensity) echo throws, bass kills, loop rolls and filter
+dips on phrase lines. Effects never overlap a planned blend. Buttons fire any effect on the next bar; switch
+AUTO off for plain songs between blends.
+
 **Blend now**: click = the next right point within 16 beats; hold 0.6 s = instant switch on the next bar.
 
 **Requests** play like any other song (normal play length) and can enter mid-song where the beat or a shared word lines up. They are never mixed into the song that was playing when asked. The DJ plans a runway of 1–2 bridge
@@ -58,7 +64,8 @@ js/analysis-worker.js  runs it in a Web Worker;  js/analysis.js  decode + worker
 js/words.js        transliteration (Devanagari/Gurmukhi), normalising, Level 1 (LRCLIB lines) / Level 2 (Whisper) word timing, word index
 js/moments.js      Moment Finder: right points, the six moves and their scores
 js/recipes.js      Recipe Engine: each move as beat-timed automation steps + the generic player
-js/engine.js       decks (EQ, high-pass, fader, echo send, loop roll) + scheduling a moment
+js/engine.js       decks (EQ, high-pass, fader, echo send, reverb send, loop roll) + scheduling a moment
+js/fx.js           live FX: build & drop, echo/reverb throws, loop roll, bass kill, filter dip, noise riser (auto + buttons)
 js/brain.js        judge(), decide/lock loop, transitions, Blend now, request runway
 js/crate.js        sources, background analysis, lyrics, Whisper queue, Prepare library
 js/ui.js, main.js  rendering and wiring;  js/lab.js  Transition lab

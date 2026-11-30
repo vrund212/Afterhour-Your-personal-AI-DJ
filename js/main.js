@@ -7,6 +7,7 @@
 import { S, $, toast, clamp, pct } from './state.js';
 import { Deck } from './engine.js';
 import { setLanguages } from './words.js';
+import { initFx, fireNow } from './fx.js';
 import * as hooks from './hooks.js';
 import { searchCatalogs, pump, loadLibrary, localCandidate, fileCandidate, toCandidate, jamendoCandidate, audius, jamendo, usable, textScore, prepareLibrary } from './crate.js';
 import { tick, loadOpener, blendNow, replan, addRequest, onRequestReady, onSongReady, cancelTransition, onDeckEnded, unloadNext, startedPlaying, targetFor, planRunway } from './brain.js';
@@ -31,6 +32,7 @@ function initAudio() {
   S.masterGain.connect(S.analyser); S.analyser.connect(ctx.destination);
   S.decks.A = new Deck(ctx, S.masterGain, 'A'); S.decks.B = new Deck(ctx, S.masterGain, 'B');
   S.decks.A.onEnded = S.decks.B.onEnded = onDeckEnded;
+  initFx(ctx, S.masterGain, [S.decks.A, S.decks.B]);
   setInterval(tick, 100);
   requestAnimationFrame(draw);
 }
@@ -154,6 +156,9 @@ $('#fileInput').onchange = e => {
   toast(files.length ? `Added ${files.length} song${files.length > 1 ? 's' : ''}: analysing…` : 'No audio files selected');
 };
 $('#prepLibrary').onclick = () => { prepareLibrary(renderLibraryInfo); renderLibraryInfo(); };
+document.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => fireNow(b.dataset.fx));
+$('#fxAuto').onchange = e => { S.fx.auto = e.target.checked; toast(S.fx.auto ? 'Auto FX on' : 'Auto FX off: plain songs between blends'); };
+$('#fxLevel').onchange = e => { S.fx.level = e.target.value; toast(`FX intensity: ${S.fx.level}`); };
 $('#exportSet').onclick = () => S.setHistory.length ? exportSet() : toast('No transitions yet');
 
 window.__dj = S;   // debug handle (console: __dj.tentative, __dj.transition, __dj.setHistory)
