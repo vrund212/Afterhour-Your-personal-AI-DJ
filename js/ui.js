@@ -1,6 +1,6 @@
 // Rendering: deck text, crate, brain card + decision log, set history, requests, and all canvas visuals.
 import { S, $, esc, fmt, pct, clamp, DECK_COLORS } from './state.js';
-import { MOVES } from './recipes.js';
+import { MOVES, recipeFor, compileRecipe } from './recipes.js';
 import { keyOf, keyCompat } from './keys.js';
 import { other, phaseMs, targetFor, liveCtx } from './brain.js';
 import { cosine } from './analysis-core.js';
@@ -62,6 +62,7 @@ export function updateText() {
     $(`#deck${n}State`).textContent = deckLabel(d);
     card.classList.toggle('onair', !!c && d === S.current && S.started);
     card.classList.toggle('cue', !!c && d !== S.current);
+    card.classList.toggle('blending', !!tr && !!c && (d === tr.from || d === tr.to) && now >= tr.startAt && now < tr.end);
     if (c) {
       const r = d.anchor ? d.rate(now) : (tr?.to === d ? tr.rateB : 1);
       $(`#deck${n}Bpm`).textContent = (c.an.bpm * r).toFixed(1);
@@ -248,7 +249,7 @@ export function draw() {
   if (!S.ctx) return;
   const now = S.ctx.currentTime;
   for (const n of ['A', 'B']) { drawDeck(S.decks[n], $(`#wave${n}`), now, DECK_COLORS[n]); drawSecmap(S.decks[n], $(`#sec${n}`), now); }
-  drawTimeline(now); drawSpectrum(now);
+  drawTimeline(now); drawSpectrum(now); drawBlendStage(now);
   for (const n of ['A', 'B']) {
     const d = S.decks[n], dots = $(`#dots${n}`).children, an = d.track?.an, fl = S.flash && S.flash.deck === n && now >= S.flash.t && now < S.flash.t + (an?.beatLen || 0.5);
     let on = -1;
@@ -380,3 +381,65 @@ function drawSpectrum(now) {
   }
 }
 export { targetFor, liveCtx };
+
+// ---------------------------------------------------------------- Blend Stage: the next / current transition, drawn big
+function faderAt(events, deck, t, start) {
+  let v = deck === 'A' ? 1 : 0, pt = start, pv = v;
+  for (const e of events) {
+    if (e.deck !== deck || e.param !== 'fader') continue;
+    if (e.t <= t) { v = pv = e.value; pt = e.t; continue; }
+    if (e.kind === 'set') break;
+    const x = Math.max(0, Math.min(1, (t - pt) / Math.max(1e-3, e.t - pt)));
+    if (e.kind === 'curve') return e.value > pv ? pv + (e.value - pv) * Math.sin(x * Math.PI / 2) : e.value + (pv - e.value) * Math.cos(x * Math.PI / 2);
+    return pv + (e.value - pv) * x;
+  }
+  return v;
+}
+function plannedBlend(now) {
+  const tr = S.transition;
+  if (tr) return { m: tr.m, events: tr.events, T: tr.T, startAt: tr.startAt, end: tr.end, A: tr.from, Bc: tr.c, locked: true };
+  const t = S.tentative, A = S.current;
+  if (!t || !A?.anchor || !A.track) return null;
+  const effA = A.effBpm(now) || A.track.an.bpm, T = A.timeAt(t.m.aTime), rec = recipeFor(t.m);
+  return { m: t.m, events: compileRecipe(rec, T, effA), T, startAt: T - rec.leadInBeats * 60 / effA, end: T + rec.endBeat * 60 / effA, A, Bc: t.c, locked: false };
+}
+function drawBlendStage(now) {
+  const cv = $('#blendCanvas'); if (!cv) return;
+  const [g, w, h] = fit(cv); g.clearRect(0, 0, w, h);
+  const p = S.started ? plannedBlend(now) : null, stage = $('#blendStage');
+  if (!p) {
+    $('#bsTitle').textContent = 'NEXT BLEND'; $('#bsMove').textContent = S.started ? 'choosing the next song and the moment…' : 'press PLAY MIX';
+    $('#bsCount').textContent = '—'; $('#bsA').textContent = S.current?.track?.title || '—'; $('#bsB').textContent = S.next?.title || '—';
+    stage.className = 'blend-stage';
+    g.fillStyle = '#55545e'; g.font = '11px DM Mono, monospace'; g.fillText('The blend shows here: song A fading out, song B fading in, the switch beat in the middle.', 12, h / 2 + 4);
+    return;
+  }
+  const blending = now >= p.startAt && now < p.end, done = now >= p.end;
+  stage.className = `blend-stage ${p.locked ? 'locked' : 'tentative'}${blending ? ' live' : ''}`;
+  $('#bsTitle').textContent = blending ? 'BLENDING NOW' : p.locked ? 'BLEND LOCKED' : 'NEXT BLEND';
+  $('#bsMove').textContent = `${MOVES[p.m.type].icon} ${MOVES[p.m.type].label}${p.m.type === 'wordEcho' ? ` on '${p.m.meta.word}'` : ''} · ${p.m.pointLabel || ''}`;
+  $('#bsCount').textContent = now < p.startAt ? `starts in ${fmt(p.startAt - now)}` : now < p.T ? `switch in ${fmt(p.T - now)}` : done ? 'done' : 'handing over…';
+  $('#bsA').textContent = p.A.track?.title || '—'; $('#bsB').textContent = p.Bc.title;
+  const pad = Math.max(2, (p.end - p.startAt) * 0.12), t0 = p.startAt - pad, t1 = p.end + pad, X = t => (t - t0) / (t1 - t0) * w;
+  const top = 16, bot = h - 14, Y = v => bot - v * (bot - top);
+  const beat = 60 / ((p.A.effBpm && p.A.effBpm(now)) || 120);
+  for (let k = Math.ceil((t0 - p.T) / beat); p.T + k * beat <= t1; k++) { g.fillStyle = k % 4 === 0 ? '#ffffff22' : '#ffffff0a'; g.fillRect(X(p.T + k * beat), top, 1, bot - top); }
+  const vol = (deck, t) => deck === 'B' && t < p.startAt ? 0 : faderAt(p.events, deck, t, p.startAt);
+  for (const [deck, col] of [['A', '#d3ff67'], ['B', '#a78bfa']]) {
+    g.beginPath(); g.moveTo(0, bot);
+    for (let x = 0; x <= w; x += 2) g.lineTo(x, Y(vol(deck, t0 + x / w * (t1 - t0))));
+    g.lineTo(w, bot); g.closePath(); g.fillStyle = col + (deck === 'A' ? '33' : '40'); g.fill();
+    g.beginPath();
+    for (let x = 0; x <= w; x += 2) { const y = Y(vol(deck, t0 + x / w * (t1 - t0))); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
+  }
+  g.font = '9px DM Mono, monospace';
+  const tick = (t, label, col) => { const x = X(t); g.fillStyle = col; g.fillRect(x - 1, top - 4, 2, bot - top + 4); g.fillText(label, Math.min(w - 70, x + 4), top + 6); };
+  tick(p.startAt, 'B IN', '#a78bfa'); tick(p.T, '★ SWITCH', '#ffcf5c'); tick(p.end, 'DONE', '#8d8b96');
+  g.fillStyle = '#d3ff67'; g.fillText('A volume', 6, bot + 11); g.fillStyle = '#a78bfa'; g.fillText('B volume', 70, bot + 11);
+  if (now >= t0 && now <= t1) {
+    const x = X(now); g.fillStyle = '#fff'; g.fillRect(x - 1, 0, 2, h);
+    g.beginPath(); g.arc(x, Y(vol('A', now)), 4, 0, 7); g.fillStyle = '#d3ff67'; g.fill();
+    if (now >= p.startAt) { g.beginPath(); g.arc(x, Y(vol('B', now)), 4, 0, 7); g.fillStyle = '#a78bfa'; g.fill(); }
+  } else if (now < t0) { g.fillStyle = '#ffffffaa'; g.font = '10px DM Mono, monospace'; g.fillText(`now ▸ blend starts in ${fmt(p.startAt - now)}`, w - 220, bot + 11); }
+}

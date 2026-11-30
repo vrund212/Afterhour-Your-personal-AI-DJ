@@ -32,9 +32,20 @@ export function exitPoints(an, ctx) {
     for (let b = g; an.beatOffset + b * bar < an.duration; b += 4) add(b, sectionAt(an, an.beatOffset + b * bar - 0.1), sectionAt(an, an.beatOffset + b * bar + 0.1), 'phrase');
   }
   all.sort((a, b) => a.pos - b.pos);
-  const legal = all.filter(p => p.pos <= an.duration - 2 && (ctx.manual || p.pos >= (an.firstMainEnd ?? 0) - 0.01) && p.pos <= (an.outroStart ?? an.duration) + 0.01);
+  // a song may leave once its first main part is over OR once its play length is reached (whichever is first):
+  // the DJ mixes mid-song instead of waiting for a late chorus
+  const minPos = Math.min(an.firstMainEnd ?? 0, ctx.target ?? Infinity);
+  const legal = all.filter(p => p.pos <= an.duration - 2 && (ctx.manual || p.pos >= minPos - 0.01) && p.pos <= (an.outroStart ?? an.duration) + 0.01);
   let pts = legal.filter(p => p.pos >= ctx.earliest && p.pos <= ctx.latest), extended = false, fallback = false;
-  if (!pts.length) { const nx = legal.find(p => p.pos > ctx.latest); if (nx) { pts = [nx]; extended = true; } }
+  if (!pts.length && !ctx.manual) {
+    // no section boundary inside the window: use the 16-beat phrase lines inside it (never wait for the outro)
+    const g = ((an.gridPhase || 0) % 4 + 4) % 4;
+    for (let b = g; an.beatOffset + b * bar <= ctx.latest; b += 4) {
+      const pos = an.beatOffset + b * bar;
+      if (pos >= ctx.earliest && pos >= minPos - 0.01 && pos <= an.duration - 8 * an.beatLen) pts.push({ bar: b, beat: b * 4, pos, prev: sectionAt(an, pos - 0.1), next: sectionAt(an, pos + 0.1), bonus: 0, kind: 'phrase', label: 'phrase line' });
+    }
+  }
+  if (!pts.length) { const nx = legal.find(p => p.pos >= Math.max(ctx.earliest, ctx.latest)); if (nx) { pts = [nx]; extended = true; } }
   if (!pts.length && !ctx.manual) {
     // nothing legal left (A entered late / very short song): next 16-beat line that still fits a short blend
     const g = ((an.gridPhase || 0) % 4 + 4) % 4;
@@ -142,7 +153,7 @@ export function findMoments(A, B, ctx) {
     for (const aw of A.timed.words) {
       if (!okWord(aw) || !bBy.has(aw.key)) continue;
       const aBeat = wordEchoBeat(Math.floor(beatIndex(an, aw.t) + 0.25)), aPos = beatPos(an, aBeat);
-      if (aPos < ctx.earliest || aPos > latest || (!ctx.manual && aPos < (an.firstMainEnd ?? 0)) || aPos > an.duration - 4) continue;
+      if (aPos < ctx.earliest || aPos > latest || (!ctx.manual && aPos < Math.min(an.firstMainEnd ?? 0, ctx.target ?? Infinity)) || aPos > an.duration - 4) continue;
       if (sectionAt(an, aw.t)?.type === 'build' || !startsOk(aPos, 0)) continue;
       if (!lastA.has(aw.key) || aw.t > lastA.get(aw.key).aw.t) lastA.set(aw.key, { aw, aBeat, aPos });   // A's last repetition
     }

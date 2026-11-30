@@ -23,7 +23,7 @@ export const S = {
   transition: null,         // locked + scheduled recipe
   started: false, waitingForNext: false, lastDecide: 0, lastTx: 0,
   playedLog: [], recentArtists: [], moveLog: [], analyzing: 0, history: [], events: [], setHistory: [],
-  auto: true, playLen: 120,
+  auto: true, playLen: 90,
   library: [], libraryFolder: '', files: [], fileSeq: 0, prepLib: null,
   wordIndex: new WordIndex(),
   requests: [], runway: null,

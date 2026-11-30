@@ -25,8 +25,10 @@ test('right points: never before the target / first drop; window extends to the 
   assert.deepEqual(r2.points.map(p => p.bar), [64]);
   assert.ok(r2.points.every(p => p.pos >= 120));
   const r3 = exitPoints(A.an, { earliest: 125, latest: 170 });
-  assert.deepEqual(r3.points.map(p => p.bar), [96], 'nothing inside: waits for the outro');
-  assert.ok(Math.abs(r3.points[0].pos - 96 * bar) < 1e-9);
+  assert.ok(r3.points.length && r3.points.every(p => p.kind === 'phrase' && p.pos >= 125 && p.pos <= 170), 'no section line inside: hands over on a 16-beat phrase line inside the window');
+  assert.ok(r3.points.every(p => p.bar % 4 === 0));
+  const r4 = exitPoints(A.an, { earliest: 40, target: 40, latest: 85 });
+  assert.ok(r4.points.some(p => p.pos < 77.4), 'play length reached before the first drop ends: may leave mid-song');
 });
 
 test('Drop Swap is offered at the end of a build when B has a drop; nothing earlier than the window', () => {
