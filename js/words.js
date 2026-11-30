@@ -148,8 +148,16 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 export function correctVocals(an, timed) {
   if (!an?.bars || !timed?.words?.length) return;
   const sung = new Set(timed.words.map(w => Math.floor(w.beat / 4)));
+  an.vocalSource = 'lyrics';
   an.bars.forEach((b, i) => { b.vocal = sung.has(i) ? Math.max(b.vocal, 0.7) : Math.min(b.vocal, 0.3); });
   for (const s of an.sections || []) { let v = 0; for (let i = s.startBar; i < s.endBar; i++) v += an.bars[i].vocal; s.vocal = +(v / Math.max(1, s.endBar - s.startBar)).toFixed(3); }
+}
+
+export function markInstrumental(an) {
+  if (!an?.bars) return;
+  an.vocalSource = 'instrumental';
+  for (const b of an.bars) b.vocal = Math.min(b.vocal, 0.1);
+  for (const s of an.sections || []) s.vocal = Math.min(s.vocal, 0.1);
 }
 
 // ---------------------------------------------------------------- crate-wide word index

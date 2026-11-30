@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Afterhours — Transition lab</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="live.css">
+  <style>
+    body{overflow:auto}
+    .lab{max-width:1180px;margin:0 auto;padding:22px}
+    .lab h1{font-size:22px;margin:0 0 4px}.lab p.sub{color:#8d8b96;font-size:11px;margin:0 0 16px}
+    .pickers{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .picker{padding:12px 14px}
+    .picker .row{display:flex;gap:6px}.picker input{flex:1;background:#121216;border:1px solid #303039;border-radius:5px;color:#eee;padding:7px 8px;font:11px var(--font)}
+    .picker button,.lab button.act{border:1px solid #3a3943;background:#202027;color:#e6e4ec;border-radius:5px;padding:6px 9px;font:10px var(--mono);cursor:pointer}
+    .results{max-height:170px;overflow:auto;margin-top:8px;display:grid;gap:3px}
+    .results div{display:flex;justify-content:space-between;gap:6px;font-size:10px;padding:4px 6px;border-radius:4px;cursor:pointer;background:#16161b}
+    .results div:hover{background:#24232c}
+    .song{margin-top:10px;font-size:11px;min-height:40px}.song small{display:block;color:#8d8b96;font:9px var(--mono);margin-top:3px}
+    canvas.labsec{display:block;width:100%;height:26px;margin-top:6px}
+    canvas.labwave{display:block;width:100%;height:64px;margin-top:6px;border-radius:5px;background:#131317}
+    .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 8px;font-size:11px;color:#b3b1bc}
+    .controls select{background:#121216;border:1px solid #303039;border-radius:4px;color:#e6e4eb;font:11px var(--font);padding:4px}
+    table{width:100%;border-collapse:collapse;font-size:10px}
+    th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #26262d;vertical-align:top}
+    th{font:9px var(--mono);color:#8d8b96;font-weight:400}
+    td.reason{color:#a9a7b2;max-width:460px}
+    tr.sel td{background:#22212b}
+    #steps{display:block;width:100%;height:240px}
+    .meter{font:11px var(--mono);color:#e6e4ec}.meter b{color:var(--lime)}.meter b.warn{color:#ffcf5c}.meter b.bad{color:#ff6b6b}
+  </style>
+</head>
+<body>
+  <div class="lab">
+    <h1>Transition lab</h1>
+    <p class="sub">Pick song A and song B, list every legal moment between them, and replay one transition from 10 s before it. <a href="index.html" style="color:#a9a7b2">← back to the booth</a></p>
+    <div class="pickers">
+      <div class="card picker" id="pickA"><div class="timeline-head"><span>SONG A (playing)</span></div><div class="row"><input placeholder="Search your music + catalogs"><button class="go">Search</button><button class="file">File…</button><input type="file" accept="audio/*" hidden></div><div class="results"></div><div class="song">—</div><canvas class="labsec"></canvas><canvas class="labwave"></canvas></div>
+      <div class="card picker" id="pickB"><div class="timeline-head"><span>SONG B (incoming)</span></div><div class="row"><input placeholder="Search your music + catalogs"><button class="go">Search</button><button class="file">File…</button><input type="file" accept="audio/*" hidden></div><div class="results"></div><div class="song">—</div><canvas class="labsec"></canvas><canvas class="labwave"></canvas></div>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" id="rightOnly" checked> Only right points (as in a set)</label>
+      <label>Move <select id="moveFilter"><option value="">all</option></select></label>
+      <label><input type="checkbox" id="peak"> Peak energy (shorter blends)</label>
+      <button class="act" id="find">Find moments</button>
+      <button class="act" id="stop">■ Stop</button>
+      <span class="meter">Drift <b id="drift">—</b> · max <b id="maxDrift">—</b> ms (20 = flam, 40 = trainwreck)</span>
+    </div>
+    <div class="card" style="padding:10px 12px"><table><thead><tr><th>MOVE</th><th>A LEAVES</th><th>B FROM</th><th>SCORE</th><th>WHY</th><th></th></tr></thead><tbody id="moments"><tr><td colspan="6" class="muted-note">Load two songs, then Find moments.</td></tr></tbody></table></div>
+    <div class="card" style="padding:10px 12px;margin-top:10px"><div class="timeline-head"><span>SCHEDULED STEPS · one lane per parameter (beats from the switch point)</span><span id="stepInfo"></span></div><canvas id="steps"></canvas></div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script type="module" src="js/lab.js"></script>
+</body>
+</html>

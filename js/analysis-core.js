@@ -1,7 +1,7 @@
 // Pure audio analysis: no DOM, no Web Audio. Runs inside the analysis Web Worker and under `node --test`.
 // Input: a mono Float32Array (22.05 kHz in the app). Output: tempo, beat grid, downbeat, per-bar features,
 // groove fingerprints, labelled sections, key, waveform and mix points.
-export const ANALYSIS_VERSION = 4;
+export const ANALYSIS_VERSION = 7;
 export const HOP = 256;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -121,12 +121,15 @@ export function analyzeSignal(x, sr, opts = {}) {
   const nr = p95('rms'), nbass = p95('bass'), nmid = p95('mid'), nhigh = p95('high'), non = p95('onsets');
   const medMidFlux = percentile(raw.map(r => r.midFlux), 0.5) || 1e-9;
   const vocalRaw = raw.map(r => (r.mid / nmid) * (1 - clamp(r.midFlux / (medMidFlux * 2.5), 0, 1)));
-  const nvoc = percentile(vocalRaw, 0.95) || 1e-9;
+  // contrast-normalised: the song's least vocal-like bars -> 0, most -> 1 (pads/synths make the raw proxy high everywhere)
+  const v25 = percentile(vocalRaw, 0.25), v95 = percentile(vocalRaw, 0.95), nvoc = Math.max(1e-9, v95 - v25);
   const bars = raw.map((r, i) => ({
     t: +r.t.toFixed(3), rms: clamp(r.rms / nr, 0, 1), bass: clamp(r.bass / nbass, 0, 1), mid: clamp(r.mid / nmid, 0, 1),
-    high: clamp(r.high / nhigh, 0, 1), onsets: clamp(r.onsets / non, 0, 1), vocal: clamp(vocalRaw[i] / nvoc, 0, 1), kick: r.kick,
+    high: clamp(r.high / nhigh, 0, 1), onsets: clamp(r.onsets / non, 0, 1), vocal: clamp((vocalRaw[i] - v25) / nvoc, 0, 1), kick: r.kick,
   }));
   const rp = rankPct(bars.map(b => b.rms)); bars.forEach((b, i) => { b.loudPct = rp[i]; });
+  const vs = bars.map((b, i) => (bars[Math.max(0, i - 1)].vocal + b.vocal + bars[Math.min(bars.length - 1, i + 1)].vocal) / 3);
+  bars.forEach((b, i) => { b.vocal = vs[i]; });   // the per-bar proxy is noisy: 3-bar average
   for (const b of bars) for (const key of ['rms', 'bass', 'mid', 'high', 'onsets', 'vocal', 'loudPct']) b[key] = +b[key].toFixed(3);
 
   // ---- 7) mix-in (first non-silent bar) and the legacy 32-beat phrase list
@@ -153,7 +156,8 @@ export function detectSections(bars, { beatOffset, bar, duration, firstLoud = 0 
   const nb = bars.length, vec = b => [b.rms, b.bass, b.mid, b.high, b.onsets, b.vocal];
   const meanVec = (i0, i1) => { const v = [0, 0, 0, 0, 0, 0]; for (let i = i0; i < i1; i++) vec(bars[i]).forEach((x, j) => { v[j] += x; }); return v.map(x => x / Math.max(1, i1 - i0)); };
   const nov = new Array(nb + 1).fill(0);
-  for (let k = 4; k <= nb - 4; k++) { const a = meanVec(Math.max(0, k - 8), k), b = meanVec(k, Math.min(nb, k + 8)); nov[k] = Math.sqrt(a.reduce((s, x, j) => s + (x - b[j]) ** 2, 0)); }
+  // novelty uses the solid features only (the vocal proxy is too noisy to place boundaries)
+  for (let k = 4; k <= nb - 4; k++) { const a = meanVec(Math.max(0, k - 8), k), b = meanVec(k, Math.min(nb, k + 8)); nov[k] = Math.sqrt(a.slice(0, 5).reduce((s, x, j) => s + (x - b[j]) ** 2, 0)); }
   // phrase phase: the 8-bar grid offset whose lines carry the most novelty (handles pickups / odd intros)
   let gridPhase = 0, bestSum = -1;
   for (let p = 0; p < 8; p++) { let s = 0; for (let k = p; k <= nb; k += 8) s += nov[k] || 0; if (s > bestSum) { bestSum = s; gridPhase = p; } }
@@ -179,14 +183,15 @@ export function detectSections(bars, { beatOffset, bar, duration, firstLoud = 0 
   });
   let seenPeak = false;
   sections.forEach((s, i) => {
-    const prev = sections[i - 1], last = i === sections.length - 1;
-    s.drums = s.bass >= 0.5 && s.onsets >= 0.45 && s.mid < 0.5 && s.vocal < 0.35;
-    if (i === 0 && s.rms < medRms) s.type = 'intro';
-    else if (last && s.rms < medRms && sections.length > 2) s.type = 'outro';
-    else if (!fallback && prev && s.bass >= 0.7 && s.rms >= p70 && prev.bass < 0.4) s.type = 'drop';
-    else if (!fallback && s.rise > 0.08 && s.bass < 0.45 && s.highRise > 0 && s.endBar - s.startBar <= 16) s.type = 'build';
-    else if (s.bass < 0.35 && seenPeak) s.type = 'breakdown';
-    else if (s.rms >= p70) s.type = 'chorus';
+    const prev = sections[i - 1], last = i === sections.length - 1, len = s.endBar - s.startBar;
+    const high = s.loudPct >= 0.5 && s.rms >= medRms;
+    s.drums = s.bass >= 0.5 && s.onsets >= 0.45 && s.mid < 0.75 && s.vocal < 0.35;
+    if (i === 0 && s.loudPct < 0.5) s.type = 'intro';
+    else if (last && s.loudPct < 0.45 && sections.length > 2) s.type = 'outro';
+    else if (!fallback && high && prev && s.bass >= 0.7 && prev.loudPct < 0.4 && (prev.bass < 0.55 || prev.bass < s.bass - 0.25)) s.type = 'drop';
+    else if (!fallback && s.rise > 0.08 && s.bass < 0.55 && s.highRise > -0.05 && len <= 16) s.type = 'build';
+    else if (s.bass < 0.55 && s.loudPct < 0.3 && seenPeak) s.type = 'breakdown';
+    else if (high && s.loudPct >= 0.55) s.type = 'chorus';
     if (s.type === 'drop' || s.type === 'chorus') seenPeak = true;
     for (const key of ['rms', 'bass', 'mid', 'high', 'onsets', 'vocal', 'loudPct', 'rise', 'highRise']) s[key] = +s[key].toFixed(3);
   });
@@ -195,7 +200,7 @@ export function detectSections(bars, { beatOffset, bar, duration, firstLoud = 0 
   const firstMain = sections.find(s => s.type === 'drop' || s.type === 'chorus');
   const mixIn = beatOffset + firstLoud * bar;
   let firstMainEnd = firstMain ? firstMain.end : null;
-  if (firstMainEnd == null) {
+  if (firstMainEnd == null || firstMainEnd > duration * 0.6) {   // no early main part (flat deep house, late chorus): use a phrase ~30% in
     const goal = Math.max(mixIn + 30, duration * 0.25);
     firstMainEnd = (sections.find(s => s.start >= goal) || sections[sections.length - 1]).start;
   }
@@ -205,7 +210,7 @@ export function detectSections(bars, { beatOffset, bar, duration, firstLoud = 0 
     let b = gridPhase; while (beatOffset + (b + 4) * bar + 16 * bar / 4 <= duration - 0.5) b += 4;
     return +(beatOffset + b * bar).toFixed(3);
   })();
-  return { sections, gridPhase, fallback, firstMainEnd: Math.min(firstMainEnd, outroStart), outroStart };
+  return { sections, gridPhase, fallback, firstMainEnd: Math.min(firstMainEnd, outroStart), outroStart, vocalSource: 'proxy' };
 }
 
 // ---- onset peaks (used to snap lyric word starts)

@@ -6,8 +6,8 @@ import { MOVES } from './recipes.js';
 
 export const TUNE = {
   limits: { beatLock: 0.04, dropSwap: 0.06, wordEcho: 0.08, phraseBlend: 0.08 },
-  vocalMax: 0.4, wordConf: 0.6, groove: 0.7, peakLoud: 0.6,
-  windowLatest: 45, minLead: 20, lockAhead: 15,
+  vocalMax: 0.4, vocalMaxProxy: 0.5, wordConf: 0.6, groove: 0.7, peakLoud: 0.6,
+  windowLatest: 45, minLead: 20, lockAhead: 15, minRemainB: 90,
   momentWeight: 0.8, latePerSec: 0.05, cooldownPenalty: 4, cooldown: { wordEcho: 3, dropSwap: 4 },
 };
 const pct = x => `${Math.round(x * 100)}%`;
@@ -53,7 +53,11 @@ export function cutsLine(song, pos) {
 const midLine = (song, pos) => (song.timed?.lines || []).some(l => l.t < pos - 0.05 && l.end > pos + 0.1);
 function vocalsLow(an, fromBeat, toBeat, max) {
   const b0 = Math.max(0, Math.floor(fromBeat / 4)), b1 = Math.min(an.bars.length, Math.ceil(toBeat / 4));
-  for (let b = b0; b < b1; b++) if (an.bars[b].vocal >= max) return false;
+  if (an.vocalSource === 'proxy') {   // audio-only estimate: the overlap must be low on average and never clearly sung
+    let sum = 0, peak = 0; for (let b = b0; b < b1; b++) { sum += an.bars[b].vocal; peak = Math.max(peak, an.bars[b].vocal); }
+    return b1 <= b0 || (sum / (b1 - b0) < TUNE.vocalMaxProxy && peak < 0.8);
+  }
+  for (let b = b0; b < b1; b++) if (an.bars[b].vocal >= max) return false;   // timed lyrics: the whole overlap
   return true;
 }
 const meanLoud = (an, fromBeat, toBeat) => { const b0 = Math.max(0, Math.floor(fromBeat / 4)), b1 = Math.min(an.bars.length, Math.ceil(toBeat / 4)); let s = 0; for (let b = b0; b < b1; b++) s += an.bars[b].loudPct; return b1 > b0 ? s / (b1 - b0) : 0; };
@@ -68,7 +72,7 @@ export function findMoments(A, B, ctx) {
   const t1 = tempoMatch(ctx.effA, bn.bpm, false), tO = tempoMatch(ctx.effA, bn.bpm, true);
   const bpmTxt = `${ctx.effA.toFixed(1)} vs ${(bn.bpm * tO.mult).toFixed(1)} BPM`;
   const startsOk = (aPos, leadBeats) => aPos - leadBeats * an.beatLen >= (ctx.minStartPos ?? -Infinity);
-  const entryOk = pos => pos >= 0 && pos < bn.duration - 30 && (ctx.bEntryMax == null || pos <= ctx.bEntryMax) && !midLine(B, pos);
+  const entryOk = pos => pos >= 0 && pos < bn.duration - TUNE.minRemainB && (ctx.bEntryMax == null || pos <= ctx.bEntryMax) && !midLine(B, pos);
   const base = (type, p, extra) => ({ type, songId: B.id, aBeat: p.beat, aTime: p.pos, pointLabel: p.label, ...extra });
   const push = m => { m.score = +m.score.toFixed(2); out.push(m); };
 
@@ -99,7 +103,7 @@ export function findMoments(A, B, ctx) {
           const sim = cosine(aSec.groove, s.groove); if (sim < TUNE.groove) return;
           let bars = 0; for (let j = i; j < bn.sections.length && bn.sections[j].drums; j++) bars += bn.sections[j].endBar - bn.sections[j].startBar;
           const on16 = ((p.bar - (an.gridPhase || 0)) % 16 + 16) % 16 === 0;
-          const score = sim * 4 + aLoud * 2 + (bars >= 8 ? 2 : 0.5) + closeness(t1.diff, TUNE.limits.beatLock) * 2 + (on16 ? 1 : 0) + p.bonus - s.start * 0.002;
+          const score = sim * 4 + aLoud * 2 + (bars >= 8 ? 2 : 0.5) + closeness(t1.diff, TUNE.limits.beatLock) * 2 + (on16 ? 1 : 0) + p.bonus - (s.start > (bn.firstMainEnd ?? 0) ? 1.5 : 0) - s.start * 0.002;   // don't skip B's main part
           if (!best || score > best.score) best = { s, sim, bars, score };
         });
         if (best) push(base('beatLock', p, {
