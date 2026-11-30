@@ -1,0 +1,40 @@
+{
+  "_about": "Per-language data. terms: search words that find this language on Audius/Jamendo. script: Unicode range used to spot it in titles. codes: ID3 TLAN / ISO 639 codes. folder names in music/ that match a language name or alias become the song's language tag. stopwords/pos/neg/explicit are romanised (Latin) and are matched after transliteration.",
+  "english": {
+    "aliases": ["en", "eng"], "codes": ["eng", "en"], "terms": [],
+    "stopwords": ["the", "and", "you", "your", "that", "this", "with", "for", "are", "was", "but", "not", "all", "just", "can", "get", "got", "now", "yeah", "ooh", "ohh", "yeh", "its", "what", "when", "they", "them", "she", "her", "him", "his", "have", "has", "had", "will", "from", "out", "into", "like", "who", "how", "too", "dont", "cant", "wont", "aint", "gonna", "wanna", "gotta", "there", "then", "than", "been", "were", "our", "one", "let", "come", "know", "say", "said", "make", "take", "way", "see", "back", "only", "some", "more", "away", "down", "every", "never", "ever", "where", "here", "cause", "because", "uh", "hey", "whoa", "nah", "yea", "mmm", "ayy"],
+    "pos": ["love", "dance", "light", "shine", "happy", "joy", "alive", "free", "high", "sun", "fly", "smile", "together", "forever", "heaven", "gold", "party", "celebrate", "good", "dream", "beautiful", "sweet"],
+    "neg": ["cry", "pain", "dark", "lonely", "lost", "die", "death", "hate", "broken", "tears", "alone", "cold", "hurt", "sad", "kill", "goodbye", "bleed"],
+    "explicit": ["fuck", "fucking", "fucked", "fucker", "motherfucker", "shit", "bitch", "bitches", "pussy", "dick", "cunt", "nigga", "niggas", "whore", "slut"]
+  },
+  "hindi": {
+    "aliases": ["hi", "hin", "bollywood"], "codes": ["hin", "hi"], "script": "ऀ-ॿ",
+    "terms": ["bollywood", "hindi", "desi", "hindi song", "bollywood remix", "hindi lofi", "desi hip hop", "hindi rap"],
+    "stopwords": ["hai", "hain", "main", "mein", "tu", "tum", "ke", "ki", "ka", "ko", "na", "nahi", "nahin", "se", "ye", "yeh", "vo", "woh", "bhi", "toh", "aur", "mera", "meri", "mere", "tera", "teri", "tere", "hum", "ho", "kya", "jo", "ek", "par", "pe", "kar", "hoon", "hu", "tha", "thi", "the", "sab", "abhi", "kabhi", "jab", "tab", "yahan", "wahan", "apna", "apni", "apne"],
+    "pos": ["pyar", "pyaar", "khushi", "nach", "nachle", "nacho", "masti", "jashn", "mohabbat", "ishq", "sapna", "sapne", "zindagi", "roshni", "jannat", "dhamaal", "rang", "khwab", "chand", "mehfil"],
+    "neg": ["dard", "gham", "gam", "tanha", "tanhai", "aansu", "judai", "toota", "tuta", "rona", "bewafa", "dukh", "akela", "zakhm", "maut", "andhera", "jalna", "tadap"],
+    "explicit": ["bhenchod", "behenchod", "madarchod", "maderchod", "chutiya", "chutiye", "gaand", "gand", "bhosdi", "bhosdike", "randi", "lund", "lauda", "loda", "harami", "kamina", "saala", "bc", "mc"]
+  },
+  "punjabi": {
+    "aliases": ["pa", "pan", "pb"], "codes": ["pan", "pa"], "script": "਀-੿",
+    "terms": ["punjabi", "bhangra", "desi", "punjabi song", "punjabi remix"],
+    "stopwords": ["hai", "ae", "ni", "nu", "di", "da", "de", "tu", "tenu", "mainu", "main", "ve", "vi", "te", "ton", "naal", "kar", "ho", "si", "jado", "kithe", "eh", "oh", "sada", "tera", "teri", "mera", "meri", "sanu", "aa", "je", "jatt"],
+    "pos": ["pyar", "pyaar", "nach", "nachna", "bhangra", "khushi", "jashan", "ishq", "sohna", "sohni", "rang", "masti", "dhol", "gidha", "yaar", "yaari"],
+    "neg": ["dard", "gham", "rona", "dukh", "judai", "akhiyan", "hanju", "tanha", "bewafa", "maut", "vichhoda"],
+    "explicit": ["bhenchod", "madarchod", "chutiya", "gaand", "lun", "lund", "kanjar", "kutti", "kutta", "harami", "bc", "mc"]
+  },
+  "urdu": { "aliases": ["ur", "urd"], "codes": ["urd", "ur"], "script": "؀-ۿ", "terms": ["urdu", "qawwali", "pakistani", "coke studio"], "stopwords": ["hai", "hain", "main", "mein", "tu", "tum", "ke", "ki", "ka", "ko", "na", "nahi", "se", "ye", "vo", "bhi", "aur"], "pos": ["ishq", "mohabbat", "pyar", "khushi", "noor", "jannat"], "neg": ["dard", "gham", "judai", "tanha", "aansu"], "explicit": [] },
+  "tamil": { "aliases": ["ta", "tam", "kollywood"], "codes": ["tam", "ta"], "script": "஀-௿", "terms": ["tamil", "kollywood", "tamil song"], "stopwords": [], "pos": ["kadhal", "anbu", "santhosham"], "neg": ["kanneer", "valli", "soham"], "explicit": [] },
+  "telugu": { "aliases": ["te", "tel", "tollywood"], "codes": ["tel", "te"], "script": "ఀ-౿", "terms": ["telugu", "tollywood", "telugu song"], "stopwords": [], "pos": ["prema", "santosham"], "neg": ["badha", "kanneeru"], "explicit": [] },
+  "marathi": { "aliases": ["mr", "mar"], "codes": ["mar", "mr"], "terms": ["marathi"], "stopwords": [], "pos": [], "neg": [], "explicit": [] },
+  "bengali": { "aliases": ["bn", "ben", "bangla"], "codes": ["ben", "bn"], "script": "ঀ-৿", "terms": ["bengali", "bangla"], "stopwords": [], "pos": ["bhalobasha"], "neg": ["dukkho"], "explicit": [] },
+  "gujarati": { "aliases": ["gu", "guj"], "codes": ["guj", "gu"], "script": "઀-૿", "terms": ["gujarati", "garba"], "stopwords": [], "pos": ["garba", "prem"], "neg": [], "explicit": [] },
+  "spanish": { "aliases": ["es", "spa", "latin"], "codes": ["spa", "es"], "terms": ["reggaeton", "latin", "musica latina", "espanol"], "stopwords": ["que", "los", "las", "una", "por", "con", "para", "como", "pero", "mas", "esta", "este", "eso", "del", "mis", "tus", "sus", "yo", "tu", "mi", "te", "me", "se", "lo", "la", "el", "en", "de", "es"], "pos": ["amor", "bailar", "baila", "fiesta", "feliz", "vida", "corazon", "sol", "noche"], "neg": ["dolor", "llorar", "triste", "solo", "muerte", "lagrimas"], "explicit": ["puta", "puto", "mierda", "cabron", "verga", "pendejo", "joder", "chingar"] },
+  "portuguese": { "aliases": ["pt", "por", "brazilian"], "codes": ["por", "pt"], "terms": ["brazilian", "funk brasileiro", "portugues"], "stopwords": ["que", "nao", "uma", "com", "para", "voce", "meu", "minha", "seu", "sua", "eu", "tu", "de", "da", "do", "em"], "pos": ["amor", "danca", "festa", "feliz", "vida", "sol"], "neg": ["dor", "chorar", "triste", "saudade", "sozinho"], "explicit": ["porra", "caralho", "puta", "foda"] },
+  "french": { "aliases": ["fr", "fra", "fre"], "codes": ["fra", "fre", "fr"], "terms": ["french", "francais"], "stopwords": ["les", "des", "une", "est", "pas", "que", "qui", "pour", "avec", "dans", "mon", "ton", "son", "mes", "tes", "je", "tu", "il", "elle", "et", "de", "la", "le"], "pos": ["amour", "danser", "fete", "heureux", "soleil", "vie"], "neg": ["douleur", "pleurer", "triste", "seul", "mort"], "explicit": ["putain", "merde", "salope", "connard"] },
+  "korean": { "aliases": ["ko", "kor", "k-pop", "kpop"], "codes": ["kor", "ko"], "script": "가-힯", "terms": ["k-pop", "korean"], "stopwords": [], "pos": ["saranghae", "sarang"], "neg": [], "explicit": [] },
+  "japanese": { "aliases": ["ja", "jpn", "j-pop", "jpop"], "codes": ["jpn", "ja"], "script": "぀-ヿ", "terms": ["j-pop", "japanese"], "stopwords": [], "pos": ["ai", "koi"], "neg": [], "explicit": [] },
+  "arabic": { "aliases": ["ar", "ara"], "codes": ["ara", "ar"], "script": "؀-ۿ", "terms": ["arabic", "arab"], "stopwords": [], "pos": ["habibi", "hob"], "neg": [], "explicit": [] },
+  "yoruba": { "aliases": ["yo", "yor", "naija"], "codes": ["yor", "yo"], "terms": ["afrobeats", "naija", "yoruba"], "stopwords": [], "pos": ["ife", "ayo"], "neg": [], "explicit": [] },
+  "swahili": { "aliases": ["sw", "swa"], "codes": ["swa", "sw"], "terms": ["bongo flava", "swahili"], "stopwords": [], "pos": ["upendo", "furaha"], "neg": [], "explicit": [] }
+}
