@@ -15,6 +15,8 @@ export function setLanguages(data) {
     if (['hindi', 'punjabi', 'urdu'].includes(name)) for (const w of l.stopwords || []) INDIC_STOP.add(w);
   }
   for (const w of LANGS.english?.stopwords || []) INDIC_STOP.delete(w);   // "the", "to"... are English too
+  // romanised Hindi / Punjabi has many spellings ("teraa"/"tera"): also match the folded form
+  for (const set of [STOP, POS, NEG, EXPL]) for (const w of [...set]) set.add(fold(w));
 }
 export const languages = () => LANGS;
 
@@ -72,7 +74,7 @@ export function stem(w) {
 export function fold(w) {
   return w.replace(/aa+/g, 'a').replace(/ee+/g, 'i').replace(/oo+/g, 'u').replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/ph/g, 'f').replace(/chh/g, 'ch').replace(/([a-z])\1+/g, '$1');
 }
-export const isStop = w => w.length < 3 || STOP.has(w);
+export const isStop = w => w.length < 3 || STOP.has(w) || STOP.has(fold(w));
 export function isIndicText(text) {
   if (INDIC_RE.test(text)) return true;
   const toks = tokenize(text); if (toks.length < 8) return false;
@@ -88,8 +90,8 @@ export const syllables = w => Math.max(1, (w.match(/[aeiouy]+/g) || []).length);
 // ---------------------------------------------------------------- mood / explicit across every language
 export function lyricStats(plain, themes = []) {
   const toks = tokenize(plain), set = new Set(toks);
-  let p = 0, n = 0; for (const t of toks) { if (POS.has(t)) p++; else if (NEG.has(t)) n++; }
-  const explicit = toks.some(t => EXPL.has(t) || /^(fuck|motherfuck|shit|bitch|nigga)/.test(t));
+  let p = 0, n = 0; for (const t of toks) { const f = fold(t); if (POS.has(t) || POS.has(f)) p++; else if (NEG.has(t) || NEG.has(f)) n++; }
+  const explicit = toks.some(t => EXPL.has(t) || EXPL.has(fold(t)) || /^(fuck|motherfuck|shit|bitch|nigga)/.test(t));
   const themeHits = themes.filter(t => t.length > 2 && (set.has(t) || toks.some(x => x.startsWith(t))));
   return { mood: p > n * 1.5 && p > 0 ? 'uplifting' : n > p * 1.5 && n > 0 ? 'dark' : 'neutral', explicit, themeHits };
 }
