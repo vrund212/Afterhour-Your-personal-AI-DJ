@@ -1,7 +1,7 @@
 // DJ Brain: which song next AND when/how to switch. final = judge(B) + 0.8 x moment - lateness - cooldown.
 // Tentative choice every 2 s, locked 15 s before it starts. Requests travel an organic runway of 1-2 bridges.
 import { S, toast, octaveNear, pct, fmt, clamp } from './state.js';
-import { findMoments, finalScore, TUNE } from './moments.js';
+import { findMoments, finalScore, TUNE, lastExit } from './moments.js';
 import { scheduleMoment } from './engine.js';
 import { keyOf, keyCompat } from './keys.js';
 import { MOVES } from './recipes.js';
@@ -57,7 +57,8 @@ export function judge(c, refDeck) {
 // ---------------------------------------------------------------- search windows
 export function liveCtx(A, extra = {}) {
   const a = A.track, an = a.an, now = S.ctx.currentTime, posA = A.pos(now), rate = A.rate(now), entry = S.currentEntry ?? an.mixIn;
-  let target = a.role === 'bridge' ? an.firstMainEnd : (S.auto && S.playLen) ? entry + S.playLen : an.outroStart;
+  let target = a.role === 'bridge' ? an.firstMainEnd : (S.auto && S.playLen) ? entry + S.playLen : lastExit(an);
+  target = Math.min(target, lastExit(an));   // never plan to play into the outro
   const earliest = Math.max(posA + TUNE.minLead * rate, target);
   return {
     effA: an.bpm * rate, target, earliest, latest: Math.max(target + TUNE.windowLatest, earliest + 1), minStartPos: posA + 0.6 * rate,
@@ -96,6 +97,20 @@ export function decide() {
   }
   S.tentative = { ...best, runner: runnerOf(best) };
   if (S.next !== best.c) loadNext(best.c);
+}
+// safety net: the song is about to reach its outro and nothing is locked -> blend at the next phrase now
+function urgentTick(now) {
+  const A = S.current; if (!A?.live || S.transition || !A.track?.an) return;
+  const an = A.track.an, rate = A.rate(now), pos = A.pos(now), ceiling = lastExit(an);
+  if (pos < ceiling - TUNE.urgentBefore * rate || pos < (S.currentEntry || 0) + 30) return;
+  if (!S.next) { const t = S.tentative?.c || [...S.pool.values()].find(c => c.an && c.status === 'ready' && !c.request); if (t) loadNext(t); return; }
+  if (other(A).track !== S.next) return;
+  const t = S.tentative;   // a planned moment at or before the last peak that can still start: trust it
+  if (t && t.m.aTime <= ceiling + 0.05 && A.timeAt(t.m.aTime) - t.m.lead * 60 / A.effBpm() > now + 0.5) return;
+  const c = S.next, ctx = liveCtx(A, { manual: true, target: pos, earliest: pos + 0.5 * rate, latest: Math.max(pos + 16 * an.beatLen, ceiling), minStartPos: pos + 0.25 * rate });
+  const m = findMoments(A.track, c, { ...ctx, energyMatch: energyMatch(c) }).filter(x => x.aTime <= Math.max(pos + 16 * an.beatLen, ceiling) + 0.01).sort((x, y) => x.aTime - y.aTime || y.score - x.score)[0];
+  if (m) { lock(c, m, { c, m, j: judge(c, A), f: 0, manual: true }); return; }
+  blendNow(true);
 }
 export function lockTick() {
   const t = S.tentative, A = S.current; if (!t || S.transition || !A?.live) return;
@@ -168,6 +183,7 @@ export function tick() {
   if (S.waitingForNext && S.next && other(S.current).track === S.next) startNextNow();
   if (!S.transition && now - S.lastDecide >= 2) { S.lastDecide = now; decide(); if (S.runway && !S.runway.path && S.runway.req.c.an) planRunway(); }
   lockTick();
+  urgentTick(now);
   fxTick(now);
   if (now - S.lastTx > 5) { S.lastTx = now; transcribeTick(new Set([...S.pool.values()].filter(c => c.an && c.status === 'ready').sort((x, y) => y.textScore - x.textScore).slice(0, 8).map(c => c.id))); }
   const A = S.decks.A, B = S.decks.B, last = S.history[S.history.length - 1];

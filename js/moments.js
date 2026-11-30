@@ -7,7 +7,7 @@ import { MOVES } from './recipes.js';
 export const TUNE = {
   limits: { beatLock: 0.04, dropSwap: 0.06, wordEcho: 0.08, phraseBlend: 0.08 },
   vocalMax: 0.4, vocalMaxProxy: 0.5, wordConf: 0.6, groove: 0.7, peakLoud: 0.6,
-  windowLatest: 45, minLead: 20, lockAhead: 15, minRemainB: 90,
+  windowLatest: 45, minLead: 20, lockAhead: 15, minRemainB: 90, highPoint: 0.4, urgentBefore: 24,
   momentWeight: 0.8, latePerSec: 0.05, cooldownPenalty: 4, cooldown: { wordEcho: 3, dropSwap: 4 },
 };
 const pct = x => `${Math.round(x * 100)}%`;
@@ -18,42 +18,56 @@ const barOf = (an, pos) => Math.floor(beatIndex(an, pos) / 4 + 1e-6);
 // ---------------------------------------------------------------- right exit points in A
 export function exitPoints(an, ctx) {
   const bar = 4 * an.beatLen, secs = an.sections || [], all = [];
-  const add = (b, prev, next, kind) => {
-    const pos = an.beatOffset + b * bar;
-    if (all.some(p => p.bar === b)) return;
-    const bonus = prev && (prev.type === 'chorus' || prev.type === 'drop') ? 1.5 : next?.type === 'outro' || kind === 'outro' ? 1 : 0;
-    all.push({ bar: b, beat: b * 4, pos, prev, next, bonus, kind, label: prev ? `end of ${prev.type}` : kind });
+  const ceiling = lastExit(an);                       // never play into the outro, where energy (and often tempo) falls
+  const energyBefore = pos => meanLoud(an, beatIndex(an, pos) - 16, beatIndex(an, pos));   // loudness of the 4 bars before
+  const point = (b, kind, label) => {
+    const pos = an.beatOffset + b * bar, prev = sectionAt(an, pos - 0.1), next = sectionAt(an, pos + 0.1), energy = energyBefore(pos);
+    // high-point bonus: leaving at the end of a chorus/drop, or while the song is still loud
+    const bonus = (prev && (prev.type === 'chorus' || prev.type === 'drop') ? 1.5 : 0) + 1.5 * energy;
+    return { bar: b, beat: b * 4, pos, prev, next, bonus, energy, kind, label: label || (prev ? `end of ${prev.type}` : kind) };
   };
-  for (let i = 1; i < secs.length; i++) add(secs[i].startBar, secs[i - 1], secs[i], 'section');
-  const ob = Math.round((an.outroStart - an.beatOffset) / bar);
-  if (an.outroStart && !all.some(p => p.bar === ob)) add(ob, sectionAt(an, an.outroStart - 0.1), sectionAt(an, an.outroStart + 0.1), 'outro');
+  for (let i = 1; i < secs.length; i++) if (!all.some(p => p.bar === secs[i].startBar)) all.push(point(secs[i].startBar, 'section'));
   if (ctx.manual) {   // Blend now: any 16-beat phrase line also counts
     const g = ((an.gridPhase || 0) % 4 + 4) % 4;
-    for (let b = g; an.beatOffset + b * bar < an.duration; b += 4) add(b, sectionAt(an, an.beatOffset + b * bar - 0.1), sectionAt(an, an.beatOffset + b * bar + 0.1), 'phrase');
+    for (let b = g; an.beatOffset + b * bar < an.duration; b += 4) if (!all.some(p => p.bar === b)) all.push(point(b, 'phrase', 'phrase line'));
   }
   all.sort((a, b) => a.pos - b.pos);
-  // a song may leave once its first main part is over OR once its play length is reached (whichever is first):
-  // the DJ mixes mid-song instead of waiting for a late chorus
+  // a song may leave once its first main part is over OR once its play length is reached (whichever is first)
   const minPos = Math.min(an.firstMainEnd ?? 0, ctx.target ?? Infinity);
-  const legal = all.filter(p => p.pos <= an.duration - 2 && (ctx.manual || p.pos >= minPos - 0.01) && p.pos <= (an.outroStart ?? an.duration) + 0.01);
-  let pts = legal.filter(p => p.pos >= ctx.earliest && p.pos <= ctx.latest), extended = false, fallback = false;
+  const high = list => { const loud = list.filter(p => p.energy >= TUNE.highPoint); return loud.length ? loud : list; };
+  const legal = all.filter(p => p.pos <= an.duration - 2 && (ctx.manual || p.pos >= minPos - 0.01) && (ctx.manual || p.pos <= ceiling + 0.05));
+  const latestCap = ctx.manual ? ctx.latest : Math.min(ctx.latest, ceiling);
+  let pts = high(legal.filter(p => p.pos >= ctx.earliest - 0.05 && p.pos <= latestCap + 0.05)), extended = false, fallback = false;
   if (!pts.length && !ctx.manual) {
-    // no section boundary inside the window: use the 16-beat phrase lines inside it (never wait for the outro)
-    const g = ((an.gridPhase || 0) % 4 + 4) % 4;
-    for (let b = g; an.beatOffset + b * bar <= ctx.latest; b += 4) {
+    // no section boundary inside the window: the 16-beat phrase lines inside it, loud ones first
+    const g = ((an.gridPhase || 0) % 4 + 4) % 4, lines = [];
+    for (let b = g; an.beatOffset + b * bar <= latestCap + 0.05; b += 4) {
       const pos = an.beatOffset + b * bar;
-      if (pos >= ctx.earliest && pos >= minPos - 0.01 && pos <= an.duration - 8 * an.beatLen) pts.push({ bar: b, beat: b * 4, pos, prev: sectionAt(an, pos - 0.1), next: sectionAt(an, pos + 0.1), bonus: 0, kind: 'phrase', label: 'phrase line' });
+      if (pos >= ctx.earliest && pos >= minPos - 0.01) lines.push(point(b, 'phrase', 'phrase line'));
     }
+    pts = high(lines);
   }
-  if (!pts.length) { const nx = legal.find(p => p.pos >= Math.max(ctx.earliest, ctx.latest)); if (nx) { pts = [nx]; extended = true; } }
+  if (!pts.length) { const nx = high(legal.filter(p => p.pos >= Math.max(ctx.earliest, ctx.latest))); if (nx.length) { pts = [nx[0]]; extended = true; } }
   if (!pts.length && !ctx.manual) {
-    // nothing legal left (A entered late / very short song): next 16-beat line that still fits a short blend
+    // nothing legal left (song entered late / is short / already near its end): the next 16-beat line,
+    // before the outro if at all possible
     const g = ((an.gridPhase || 0) % 4 + 4) % 4;
-    for (let b = g; an.beatOffset + b * bar < an.duration - 8 * an.beatLen; b += 4) {
-      const pos = an.beatOffset + b * bar; if (pos >= ctx.earliest) { pts = [{ bar: b, beat: b * 4, pos, prev: sectionAt(an, pos - 0.1), next: sectionAt(an, pos + 0.1), bonus: 0, kind: 'fallback', label: 'last phrase' }]; fallback = true; break; }
+    for (const limit of [ceiling, an.duration - 8 * an.beatLen]) {
+      for (let b = g; an.beatOffset + b * bar <= limit; b += 4) {
+        const pos = an.beatOffset + b * bar; if (pos >= ctx.earliest) { pts = [{ ...point(b, 'fallback', 'last phrase') }]; fallback = true; break; }
+      }
+      if (pts.length) break;
     }
   }
   return { points: pts, extended, fallback, latest: pts.length ? Math.max(ctx.latest, pts[pts.length - 1].pos) : ctx.latest };
+}
+
+// the latest point a song may play to: the end of its last chorus/drop, never into the outro
+export function lastExit(an) {
+  const secs = an.sections || [], peaks = secs.filter(s => s.type === 'chorus' || s.type === 'drop');
+  const outro = an.outroStart ?? an.duration;
+  const lastPeak = peaks.length ? peaks[peaks.length - 1].end : outro;
+  return Math.min(outro, Math.max(lastPeak, an.firstMainEnd ?? 0));
 }
 
 // a lyric line of A still being sung at the switch (its last word must end >= 1 beat before)
@@ -70,7 +84,7 @@ function vocalsLow(an, fromBeat, toBeat, max) {
   for (let b = b0; b < b1; b++) if (an.bars[b].vocal >= max) return false;   // timed lyrics: the whole overlap
   return true;
 }
-const meanLoud = (an, fromBeat, toBeat) => { const b0 = Math.max(0, Math.floor(fromBeat / 4)), b1 = Math.min(an.bars.length, Math.ceil(toBeat / 4)); let s = 0; for (let b = b0; b < b1; b++) s += an.bars[b].loudPct; return b1 > b0 ? s / (b1 - b0) : 0; };
+function meanLoud(an, fromBeat, toBeat) { const b0 = Math.max(0, Math.floor(fromBeat / 4)), b1 = Math.min(an.bars.length, Math.ceil(toBeat / 4)); let s = 0; for (let b = b0; b < b1; b++) s += an.bars[b].loudPct; return b1 > b0 ? s / (b1 - b0) : 0; }
 
 // ---------------------------------------------------------------- findMoments
 // A, B: { id, an, timed? }   ctx: { effA, earliest, target, latest, minStartPos, peak, energyMatch (0..1),
@@ -82,7 +96,7 @@ export function findMoments(A, B, ctx) {
   const t1 = tempoMatch(ctx.effA, bn.bpm, false), tO = tempoMatch(ctx.effA, bn.bpm, true);
   const bpmTxt = `${ctx.effA.toFixed(1)} vs ${(bn.bpm * tO.mult).toFixed(1)} BPM`;
   const startsOk = (aPos, leadBeats) => aPos - leadBeats * an.beatLen >= (ctx.minStartPos ?? -Infinity);
-  const entryOk = pos => pos >= 0 && pos < bn.duration - TUNE.minRemainB && (ctx.bEntryMax == null || pos <= ctx.bEntryMax);   // entering mid-line is fine: that's how DJs mix
+  const bCeil = lastExit(bn), entryOk = pos => pos >= 0 && pos < bn.duration - TUNE.minRemainB && pos <= bCeil - 45 && (ctx.bEntryMax == null || pos <= ctx.bEntryMax);   // entering mid-line is fine: that's how DJs mix
   const base = (type, p, extra) => ({ type, songId: B.id, aBeat: p.beat, aTime: p.pos, pointLabel: p.label, ...extra });
   const push = m => { m.score = +m.score.toFixed(2); out.push(m); };
 

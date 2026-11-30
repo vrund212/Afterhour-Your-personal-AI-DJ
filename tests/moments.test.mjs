@@ -85,3 +85,14 @@ test('Phrase Blend can bring B in mid-song on its drop (not only its intro), nev
   assert.ok(Math.abs(pb.bOffset - (drop1.start + pb.lead * B.an.beatLen)) < 1e-9);
   assert.ok(pb.meta.bEntry < B.an.duration - 90);
 });
+
+test('never plays into the outro: exits stop at the last chorus/drop, low-energy points are skipped', async () => {
+  const { lastExit } = await import('../js/moments.js');
+  const A = song('A', { layout });
+  const ceil = lastExit(A.an);
+  assert.ok(Math.abs(ceil - A.an.sections.find(s => s.startBar === 64).end) < 1e-9, 'end of the last drop');
+  const r = exitPoints(A.an, { earliest: 150, target: 150, latest: 400 });
+  assert.ok(r.points.length && r.points.every(p => p.pos <= ceil + 0.01), `no exit inside the outro: ${r.points.map(p => p.pos.toFixed(1))}`);
+  const r2 = exitPoints(A.an, { earliest: 60, target: 60, latest: 110 });   // end of drop (loud) and end of breakdown (quiet)
+  assert.deepEqual(r2.points.map(p => p.bar), [40], 'the quiet end of the breakdown is skipped while a high point exists');
+});

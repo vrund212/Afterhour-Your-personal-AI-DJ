@@ -34,7 +34,8 @@ Optional extras (all off by default, the app works without them):
 | ⌁ **Filter Cut** | Tempos too far apart | High-pass sweep on A over 8 beats |
 
 Switches happen only at **right points**: a section boundary after A's first chorus/drop, never inside a
-build-up (except Drop Swap), and overlapping blends only where A's vocals are low. Entering or leaving in the
+build-up (except Drop Swap), and overlapping blends only where A's vocals are low. A song never plays into its outro: it leaves at a high point (end of a chorus/drop, or
+while still loud), and a safety net forces a blend ~24 s before the outro if nothing is locked. Entering or leaving in the
 middle of a sung line is allowed. The window starts at the play-length target (a minimum — the DJ never leaves early) and lasts
 45 s; if no right point falls inside, the DJ waits for the next one.
 

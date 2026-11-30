@@ -147,7 +147,7 @@ $('#autoBlend').onchange = e => {
   S.auto = e.target.checked; $('#playLen').disabled = !S.auto; replan();
   toast(S.auto ? 'Auto blend on' : 'Auto blend off: songs play to the outro, or press BLEND NOW');
 };
-$('#playLen').onchange = e => { S.playLen = +e.target.value; replan(); toast(S.playLen ? `Looking for a moment from ~${S.playLen / 60} min` : 'Playing full songs'); };
+$('#playLen').onchange = e => { S.playLen = +e.target.value; replan(); toast(S.playLen ? `Looking for a moment from ~${S.playLen / 60} min` : 'Each song plays until its last chorus/drop, then blends'); };
 $('#addFiles').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = e => {
   const files = [...e.target.files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|flac|opus|webm)$/i.test(f.name));
