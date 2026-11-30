@@ -299,12 +299,10 @@ function drawSecmap(d, cv, now) {
   const X = t => t / an.duration * w, bandY = h - 11, bandH = 9;
   drawSectionsBand(g, an, X, bandY, bandH, w);
   const isCur = d === S.current && S.started;
-  if (isCur) {   // grey: leaving is not allowed (before the first chorus/drop, inside builds, mid-line)
+  if (isCur) {   // grey: leaving is not allowed (before the first chorus/drop, inside builds)
     g.fillStyle = '#0d0d12bb';
     g.fillRect(0, bandY, X(an.firstMainEnd), bandH);
     for (const s of an.sections) if (s.type === 'build') g.fillRect(X(s.start), bandY, X(s.end) - X(s.start), bandH);
-    g.fillStyle = '#0d0d1255';
-    for (const l of d.track.timed?.lines || []) g.fillRect(X(l.t), bandY, Math.max(1, X(l.end) - X(l.t)), bandH);
     const win = S.window; if (win && !S.transition) { g.strokeStyle = '#ffffff55'; g.setLineDash([2, 2]); g.strokeRect(X(win.earliest), bandY - 1, Math.max(2, X(win.latest) - X(win.earliest)), bandH + 2); g.setLineDash([]); }
   }
   const pos = d.pos(now); g.fillStyle = '#fff'; g.fillRect(X(pos) - 1, bandY - 2, 2, bandH + 4);

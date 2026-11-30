@@ -61,7 +61,6 @@ export function cutsLine(song, pos) {
   const lines = song.timed?.lines; if (!lines) return false;
   return lines.some(l => l.t < pos - 0.05 && l.end > pos - song.an.beatLen);
 }
-const midLine = (song, pos) => (song.timed?.lines || []).some(l => l.t < pos - 0.05 && l.end > pos + 0.1);
 function vocalsLow(an, fromBeat, toBeat, max) {
   const b0 = Math.max(0, Math.floor(fromBeat / 4)), b1 = Math.min(an.bars.length, Math.ceil(toBeat / 4));
   if (an.vocalSource === 'proxy') {   // audio-only estimate: the overlap must be low on average and never clearly sung
@@ -83,13 +82,13 @@ export function findMoments(A, B, ctx) {
   const t1 = tempoMatch(ctx.effA, bn.bpm, false), tO = tempoMatch(ctx.effA, bn.bpm, true);
   const bpmTxt = `${ctx.effA.toFixed(1)} vs ${(bn.bpm * tO.mult).toFixed(1)} BPM`;
   const startsOk = (aPos, leadBeats) => aPos - leadBeats * an.beatLen >= (ctx.minStartPos ?? -Infinity);
-  const entryOk = pos => pos >= 0 && pos < bn.duration - TUNE.minRemainB && (ctx.bEntryMax == null || pos <= ctx.bEntryMax) && !midLine(B, pos);
+  const entryOk = pos => pos >= 0 && pos < bn.duration - TUNE.minRemainB && (ctx.bEntryMax == null || pos <= ctx.bEntryMax);   // entering mid-line is fine: that's how DJs mix
   const base = (type, p, extra) => ({ type, songId: B.id, aBeat: p.beat, aTime: p.pos, pointLabel: p.label, ...extra });
   const push = m => { m.score = +m.score.toFixed(2); out.push(m); };
 
   for (const p of points) {
     const prevBuild = p.prev?.type === 'build';
-    const cut = cutsLine(A, p.pos);
+    const cut = false;   // leaving A mid-line is allowed too (half-sung lines are normal in a mix)
     // ---- Phrase Blend: B can enter on its intro, or mid-song where its beat / vocals are right
     //      (a drums-only section, the start of a chorus or drop), never mid-line
     if (allow('phraseBlend') && !prevBuild && !cut && tO.diff <= TUNE.limits.phraseBlend) {
@@ -172,7 +171,7 @@ export function findMoments(A, B, ctx) {
       let best = null;
       for (const bw of bBy.get(key)) {
         const bBar = barOf(bn, bw.t - 0.03), bOffset = beatPos(bn, bBar * 4);
-        if (!entryOk(bOffset) || (B.timed.lines[bw.line] && B.timed.lines[bw.line].t < bOffset - 0.05)) continue;
+        if (!entryOk(bOffset)) continue;
         const bBeatInBar = Math.round(beatIndex(bn, bw.t)) - bBar * 4, aBeatInBar = Math.round(beatIndex(an, aw.t)) - (aBeat - 4);
         const same = bBeatInBar === aBeatInBar, bChorus = bw.section === 'chorus' || bw.section === 'drop', bHigh = (bw.sectionLoud ?? 0) >= 0.6;
         const rep = (countA.get(key) || 0) >= 2, idf = Math.min(3, ctx.idf ? ctx.idf(key) : 1);
