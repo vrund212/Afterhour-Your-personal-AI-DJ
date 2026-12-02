@@ -9,7 +9,7 @@ import { Deck } from './engine.js';
 import { setLanguages } from './words.js';
 import { initFx, fireNow } from './fx.js';
 import * as hooks from './hooks.js';
-import { searchCatalogs, pump, loadLibrary, localCandidate, fileCandidate, toCandidate, jamendoCandidate, audius, jamendo, usable, textScore, prepareLibrary } from './crate.js';
+import { curate, recentArtists, reserveSearch, archiveSearch, rowCandidate, searchCatalogs, pump, loadLibrary, localCandidate, fileCandidate, toCandidate, jamendoCandidate, audius, jamendo, usable, textScore, prepareLibrary } from './crate.js';
 import { tick, loadOpener, blendNow, replan, addRequest, onRequestReady, onSongReady, cancelTransition, onDeckEnded, unloadNext, startedPlaying, targetFor, planRunway } from './brain.js';
 import { updateDeckUI, updateText, renderPlan, renderCrate, renderLibraryInfo, renderRequests, renderHistory, logDecision, exportSet, draw, setMix, setBuild, renderSources } from './ui.js';
 
@@ -29,7 +29,9 @@ function initAudio() {
   const ctx = S.ctx = new AudioContext({ latencyHint: 'playback' });
   S.masterGain = ctx.createGain(); S.masterGain.gain.value = S.volume;
   S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 1024; S.analyser.smoothingTimeConstant = 0.75;
-  S.masterGain.connect(S.analyser); S.analyser.connect(ctx.destination);
+  const lim = ctx.createDynamicsCompressor();   // brick-wall-ish limiter: overlaps and levelled songs never clip
+  lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+  S.masterGain.connect(lim); lim.connect(S.analyser); S.analyser.connect(ctx.destination);
   S.decks.A = new Deck(ctx, S.masterGain, 'A'); S.decks.B = new Deck(ctx, S.masterGain, 'B');
   S.decks.A.onEnded = S.decks.B.onEnded = onDeckEnded;
   initFx(ctx, S.masterGain, [S.decks.A, S.decks.B]);
@@ -45,7 +47,7 @@ async function buildSet() {
   S.building = true; setBuild('Planning the set…');
   try {
     const minutes = +$('#duration').value;
-    const plan = await (await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brief, language: $('#language').value, energy: $('#energy').value, minutes }) })).json();
+    const plan = await (await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brief, language: $('#language').value, energy: $('#energy').value, minutes, avoid: recentArtists(), seed: Math.floor(Math.random() * 1e6) }) })).json();
     plan.targetPlay = minutes * 60 / plan.energyCurve.length;
     S.plan = plan; S.brief = brief;
     renderPlan();
@@ -55,18 +57,25 @@ async function buildSet() {
     const src = $('#source').value;
     for (const [id, c] of S.pool) {
       const idle = ['new', 'ready', 'failed'].includes(c.status);
-      if (idle && !c.request && ((c.source === 'audius' || c.source === 'jamendo') || c.status === 'failed' || (c.source === 'local' && src === 'audius'))) { S.pool.delete(id); S.wordIndex.remove(id); }
+      if (idle && !c.request && ((c.source === 'audius' || c.source === 'jamendo' || c.source === 'archive') || c.status === 'failed' || (c.source === 'local' && src === 'audius'))) { S.pool.delete(id); S.wordIndex.remove(id); }
     }
     if (S.next && !S.transition) unloadNext();
     S.tentative = null;
     await searchCatalogs(plan, src);
+    S.curated = false;
+    try { S.config.reserve = (await (await fetch('/api/reserve/stats')).json()).total; renderSources(); } catch { }
+    if (S.config.claude) {   // Claude reads the crate and picks the songs that fit the prompt
+      setBuild('Claude is choosing songs for your prompt…');
+      const cur = await curate(plan, brief);
+      if (cur) toast(`Claude picked ${cur.picks.length} songs (${cur.fresh} new to you)${cur.reject.length ? `, dropped ${cur.reject.length}` : ''}`);
+    }
     const avail = [...S.pool.values()].filter(c => c.status === 'new' || c.status === 'ready');
     if (!avail.length) throw Error(src === 'local' ? `No songs in your music folder yet. Copy songs into ${S.libraryFolder} (or use "Add songs") and build again.` : 'No streamable tracks matched. Try broader genres (e.g. "house", "lofi", "afrobeats").');
     const mine = avail.filter(c => c.source === 'local' || c.source === 'file').length, ja = avail.filter(c => c.source === 'jamendo').length, langHits = avail.filter(c => c.langMatch).length;
     setMix(`${avail.length} candidates (${mine} yours, ${avail.length - mine - ja} Audius${S.config.jamendo ? `, ${ja} Jamendo` : ''})${plan.langTerms?.length ? ` · ${langHits} match ${plan.language}` : ''}`, 'Downloading + analysing beats, sections, key, energy and lyrics…');
     setBuild('Analysing first tracks…');
     pump();
-    toast(`Plan ready (${plan.source === 'claude' ? 'Claude' : 'rule'} planner). Analysing tracks…`);
+    toast(`Plan ready (${plan.source === 'claude' ? (plan.via === 'subscription' ? 'Claude, your subscription' : 'Claude API') : 'rule'} planner, ${plan.queries.length} searches). Analysing tracks…`);
     $('#setSection').scrollIntoView({ behavior: 'smooth' });
   } catch (e) {
     setMix('Could not build this set', e.message); toast(e.message);
@@ -100,12 +109,27 @@ async function searchRequest() {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const mine = [...S.library.map(t => S.pool.get(t.id) || localCandidate(t)), ...S.files]
     .filter(c => words.every(w => `${c.title} ${c.artist} ${c.genre} ${c.tags}`.toLowerCase().includes(w))).slice(0, 15);   // local files first
-  const [au, ja] = await Promise.all([audius(`tracks/search?query=${encodeURIComponent(q)}&limit=20`).catch(() => []), jamendo(q, 15).catch(() => [])]);
-  const list = [...mine, ...ja.map(jamendoCandidate), ...au.filter(usable).map(toCandidate)];
-  const tag = c => c.source === 'local' || c.source === 'file' ? '<span class="mine">MY MUSIC</span> ' : c.source === 'jamendo' ? '<span class="mine ja">JAMENDO</span> ' : '';
+  // every source at once: your music, the reserve, Audius (by relevance and by popularity), Internet Archive, Jamendo
+  const enc = encodeURIComponent(q);
+  const [au, auPop, rs, ia, ja] = await Promise.all([
+    audius(`tracks/search?query=${enc}&limit=50`).catch(() => []),
+    audius(`tracks/search?query=${enc}&limit=50&sort_method=popular`).catch(() => []),
+    reserveSearch(q, 60).catch(() => []), archiveSearch(q, 4).catch(() => []), jamendo(q, 30).catch(() => []),
+  ]);
+  const seen = new Set(), list = [];
+  const push = c => { if (c && !seen.has(c.id)) { seen.add(c.id); list.push(c); } };
+  mine.forEach(push);
+  // words of the query in title/artist first, then the rest
+  const hit = c => words.filter(w => `${c.title} ${c.artist}`.toLowerCase().includes(w)).length;
+  [...au.filter(usable).map(toCandidate), ...auPop.filter(usable).map(toCandidate), ...rs.filter(r => r.duration >= 90 && r.duration <= 480).map(rowCandidate),
+   ...ia.filter(r => r.duration >= 90 && r.duration <= 480).map(rowCandidate), ...ja.map(jamendoCandidate)]
+    .map((c, i) => [c, hit(c) * 1000 - i]).sort((a, b) => b[1] - a[1]).forEach(([c]) => push(c));
+  list.splice(150);
+  const tag = c => c.source === 'local' || c.source === 'file' ? '<span class="mine">MY MUSIC</span> ' : c.source === 'jamendo' ? '<span class="mine ja">JAMENDO</span> ' : c.source === 'archive' ? '<span class="mine ja">ARCHIVE</span> ' : '';
   const e = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   $('#searchResults').innerHTML = list.map((c, i) => `<div class="search-result"><img src="${e(c.art)}" alt=""><div><strong>${tag(c)}${e(c.title)}</strong><span>${e(c.artist)}${c.genre ? ' · ' + e(c.genre) : ''}${c.metaBpm ? ' · ' + Math.round(c.metaBpm) + ' BPM' : ''}${c.duration ? ' · ' + Math.floor(c.duration / 60) + ':' + String(Math.floor(c.duration % 60)).padStart(2, '0') : ''}</span></div><button data-i="${i}">+ Add</button></div>`).join('')
     || '<p>Nothing found in your music or the catalogs.</p>';
+  if (list.length) $('#searchResults').insertAdjacentHTML('afterbegin', `<p class="search-count">${list.length} songs found across your music, the reserve (${(S.config.reserve || 0).toLocaleString()}), Audius and the Internet Archive${S.config.jamendo ? ' and Jamendo' : ''}</p>`);
   $('#searchResults').querySelectorAll('[data-i]').forEach(btn => btn.onclick = () => {
     let c = list[+btn.dataset.i]; c = S.pool.get(c.id) || c; S.pool.set(c.id, c);
     if (c.status === 'played' || c.status === 'deck' || S.current?.track === c) return toast('Already played or on deck');

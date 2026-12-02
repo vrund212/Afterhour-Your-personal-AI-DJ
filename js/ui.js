@@ -29,7 +29,8 @@ export function updateDeckUI() {
   const cur = S.current?.track, nx = S.next;
   $('#nowTitle').textContent = cur?.title || 'Your next favorite';
   $('#nowArtist').textContent = cur ? cur.artist : 'Build a set to begin';
-  $('#nowLicense').innerHTML = cur?.license ? `Jamendo · <a href="${esc(cur.license)}" target="_blank" rel="noopener">CC licence</a>` : cur?.source === 'audius' ? 'Audius' : cur ? 'Your music' : '';
+  const srcName = { jamendo: 'Jamendo', archive: 'Internet Archive', audius: 'Audius' }[cur?.source];
+  $('#nowLicense').innerHTML = cur?.license && /^https?:/.test(cur.license) ? `${srcName || ''} · <a href="${esc(cur.license)}" target="_blank" rel="noopener">licence</a>` : srcName || (cur ? 'Your music' : '');
   const cover = $('#coverArt'); cover.style.backgroundImage = cur?.art ? `url("${cur.art}")` : ''; cover.classList.toggle('has-art', !!cur?.art);
   $('#upNextTitle').textContent = nx?.title || (S.started ? 'DJ is choosing…' : 'Nothing queued');
   $('#upNextArtist').textContent = nx ? `${nx.artist} · ${nx.an.bpm.toFixed(1)} BPM` : 'The DJ picks the next track live';
@@ -184,8 +185,9 @@ export function renderPlan() {
   renderSources();
 }
 export function renderSources() {
-  $('#sourceStatus').textContent = [S.plan?.source === 'claude' ? 'CLAUDE' : null, 'AUDIUS', S.config.jamendo ? 'JAMENDO' : null, 'LRCLIB', S.config.whisper ? 'WHISPER' : null].filter(Boolean).join(' · ');
-  $('#buildHint').textContent = `Free catalogs: Audius${S.config.jamendo ? ' + Jamendo' : ''} · Lyrics: LRCLIB${S.config.whisper ? ' + Whisper' : ''}`;
+  const rsv = S.config.reserve ? `RESERVE ${S.config.reserve.toLocaleString()}` : null;
+  $('#sourceStatus').textContent = [S.plan?.source === 'claude' ? 'CLAUDE' : null, rsv, 'AUDIUS', 'ARCHIVE', S.config.jamendo ? 'JAMENDO' : null, 'LRCLIB', S.config.whisper ? 'WHISPER' : null].filter(Boolean).join(' · ');
+  $('#buildHint').textContent = `Song reserve: ${(S.config.reserve || 0).toLocaleString()} songs (grows in the background) · Catalogs: Audius + Internet Archive${S.config.jamendo ? ' + Jamendo' : ''} · Lyrics: LRCLIB${S.config.whisper ? ' + Whisper' : ''}`;
 }
 export function renderCrate() {
   clearTimeout(renderCrate.h);
@@ -196,7 +198,7 @@ export function renderCrate() {
     $('#crateStatus').textContent = `${S.analyzing} analyzing`;
     if (!list.length) return;
     const secs = an => { const t = new Set(an.sections.map(s => s.type)); return ['drop', 'build', 'chorus'].filter(x => t.has(x)).join('/') + (an.sections.some(s => s.drums) ? ' · drums' : ''); };
-    $('#crate').innerHTML = list.map(c => `<div class="crate-row"><div><strong>${c.famous ? '★ ' : ''}${esc(c.title)}</strong><span>${esc(c.artist)} · ${c.an ? `${c.an.bpm.toFixed(1)} BPM · ${keyOf(c) || '?'} · NRG ${pct(c.an.energy)} · ${secs(c.an) || 'phrases'}` : c.metaBpm ? '~' + c.metaBpm + ' BPM (tag)' : 'BPM ?'}${c.timed ? ` · ${c.timed.words.length} words L${c.timed.level}` : c.lyrics?.found ? (c.lyrics.instrumental ? ' · instr.' : ' · lyrics') : ''}${c.tx === 'running' || c.tx === 'queued' ? ' · transcribing…' : ''}${c.cached ? ' · cached' : ''}</span></div><em class="${c.status}">${{ local: 'MINE · ', file: 'MINE · ', jamendo: 'JAMENDO · ' }[c.source] || ''}${c.request ? 'REQ · ' : ''}${c.role === 'bridge' ? 'BRIDGE · ' : ''}${{ deck: 'ON DECK', ready: 'READY', loading: 'ANALYZING…', new: 'queued', played: 'played', failed: 'failed' }[c.status]}</em></div>`).join('');
+    $('#crate').innerHTML = list.map(c => `<div class="crate-row"><div><strong>${c.famous ? '★ ' : ''}${c.claudeFit != null ? `<b title="${esc(c.claudeWhy)}">✦${c.claudeFit}</b> ` : ''}${esc(c.title)}</strong><span>${esc(c.artist)} · ${c.an ? `${c.an.bpm.toFixed(1)} BPM · ${keyOf(c) || '?'} · NRG ${pct(c.an.energy)}${c.an.feel === 'swung' ? ' · swung' : ''}${c.an.driftMs > 30 ? ' · live tempo' : ''} · ${secs(c.an) || 'phrases'}` : c.metaBpm ? '~' + c.metaBpm + ' BPM (tag)' : 'BPM ?'}${c.timed ? ` · ${c.timed.words.length} words L${c.timed.level}` : c.lyrics?.found ? (c.lyrics.instrumental ? ' · instr.' : ' · lyrics') : ''}${c.tx === 'running' || c.tx === 'queued' ? ' · transcribing…' : ''}${c.cached ? ' · cached' : ''}</span></div><em class="${c.status}">${{ local: 'MINE · ', file: 'MINE · ', jamendo: 'JAMENDO · ', archive: 'ARCHIVE · ' }[c.source] || ''}${c.request ? 'REQ · ' : ''}${c.role === 'bridge' ? 'BRIDGE · ' : ''}${{ deck: 'ON DECK', ready: 'READY', loading: 'ANALYZING…', new: 'queued', played: 'played', failed: 'failed' }[c.status]}</em></div>`).join('');
   }, 120);
 }
 export function renderLibraryInfo() {

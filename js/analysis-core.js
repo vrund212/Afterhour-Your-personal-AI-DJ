@@ -1,7 +1,7 @@
 // Pure audio analysis: no DOM, no Web Audio. Runs inside the analysis Web Worker and under `node --test`.
 // Input: a mono Float32Array (22.05 kHz in the app). Output: tempo, beat grid, downbeat, per-bar features,
 // groove fingerprints, labelled sections, key, waveform and mix points.
-export const ANALYSIS_VERSION = 7;
+export const ANALYSIS_VERSION = 8;
 export const HOP = 256;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -29,12 +29,12 @@ export function analyzeSignal(x, sr, opts = {}) {
   const full = new Float32Array(frames), low = new Float32Array(frames), mid = new Float32Array(frames), high = new Float32Array(frames);
   const k = f => 1 - Math.exp(-2 * Math.PI * f / sr);
   const a150 = k(150), a300 = k(300), a3k = k(3000), a5k = k(5000);
-  let l150 = 0, l300 = 0, l3k = 0, l5k = 0;
+  let l150 = 0, l300 = 0, l3k = 0, l5k = 0, peak = 0;
   const WB = 0.05, wbins = Math.ceil(duration / WB), wave = new Float32Array(wbins), waveLow = new Float32Array(wbins), wcnt = new Float32Array(wbins);
   for (let f = 0, j = 0; f < frames; f++) {
     let ef = 0, el = 0, em = 0, eh = 0;
     for (let i = 0; i < hop; i++, j++) {
-      const s = x[j];
+      const s = x[j]; if (s > peak) peak = s; else if (-s > peak) peak = -s;
       l150 += a150 * (s - l150); l300 += a300 * (s - l300); l3k += a3k * (s - l3k); l5k += a5k * (s - l5k);
       const m = l3k - l300, h = s - l5k;
       ef += s * s; el += l150 * l150; em += m * m; eh += h * h;
@@ -47,11 +47,12 @@ export function analyzeSignal(x, sr, opts = {}) {
   for (let i = 0; i < wbins; i++) { wave[i] /= wmax; waveLow[i] /= wmax; }
 
   // ---- onset envelopes (log-energy rise), local mean removed
-  const env = new Float32Array(frames), envLow = new Float32Array(frames), envMid = new Float32Array(frames);
+  const env = new Float32Array(frames), envLow = new Float32Array(frames), envMid = new Float32Array(frames), envHi = new Float32Array(frames);
   const lg = v => Math.log1p(1e3 * v);
   for (let f = 1; f < frames; f++) {
     const df = lg(full[f]) - lg(full[f - 1]), dl = lg(low[f]) - lg(low[f - 1]), dm = lg(mid[f]) - lg(mid[f - 1]);
     envLow[f] = Math.max(0, dl); envMid[f] = Math.max(0, dm); env[f] = Math.max(0, df) + 1.5 * envLow[f];
+    envHi[f] = Math.max(0, lg(high[f]) - lg(high[f - 1])) + 0.5 * envMid[f];   // hats, claps, snares, dhol "tik": where the feel lives
   }
   const W = 24, pre = new Float64Array(frames + 1);
   for (let f = 0; f < frames; f++) pre[f + 1] = pre[f] + env[f];
@@ -144,12 +145,68 @@ export function analyzeSignal(x, sr, opts = {}) {
 
   const key = detectKey(x, sr);
   const onsetTimes = pickOnsets(smooth, fps);
+  const level = loudness(raw, peak);
+  const feel = grooveFeel(envHi, ref.ph, period, at);
+  const drift = gridDrift(smooth, ref.ph, period, fps, at);
+  if (drift.driftMs > 40) feel.feel = 'mixed';   // the grid wanders: the off-beat reading is not reliable
   return {
     version: ANALYSIS_VERSION, bpm, beatLen, beatOffset, duration, confidence, energy, loud, lowShare: ml / (ms || 1),
+    ...level, ...feel, ...drift,
     wave, waveLow, waveBin: WB, mixIn, phrases, mixOutFallback, bars, ...seg, key: key.camelot, keyName: key.name, keyConf: key.conf, onsetTimes,
   };
 }
 export const LATENCY = -0.0025;  // tuned on synthetic click tracks (tests/analysis.test.mjs)
+
+// ---- loudness: how loud the song's main (loud half) bars are, and the trim that levels it with other songs.
+// Modern EDM / Punjabi masters are much louder than older recordings; DJs set gain before touching faders.
+// A quiet song is raised at most until its peaks sit 2 dB over full scale (the master limiter catches that).
+export const TARGET_DB = -11;
+export function loudness(raw, peak = 1) {
+  const ms = raw.map(r => r.rms * r.rms).sort((a, b) => b - a), top = ms.slice(0, Math.max(1, Math.ceil(ms.length / 2)));
+  const loudDb = 10 * Math.log10(top.reduce((s, v) => s + v, 0) / top.length + 1e-12), peakDb = 20 * Math.log10(peak + 1e-9);
+  return { loudDb: +loudDb.toFixed(2), peakDb: +peakDb.toFixed(2), gainDb: +clamp(TARGET_DB - loudDb, -8, Math.max(0, Math.min(6, 2 - peakDb))).toFixed(2) };
+}
+
+// ---- groove feel: straight (8ths / 16ths) or swung / triplet (6/8, garba, shuffle). Two grooves with different
+// feels clash in an overlap even at the same BPM, so long blends between them are avoided.
+export function grooveFeel(env, ph, period, at) {
+  let str = 0, tri = 0;
+  const pk = p => Math.max(at(env, p - 1), at(env, p), at(env, p + 1));
+  for (let p = ph; p + period < env.length - 2; p += period) {
+    str += (pk(p + period * 0.25) + pk(p + period * 0.5) + pk(p + period * 0.75)) / 3;
+    tri += (pk(p + period / 3) + pk(p + period * 2 / 3)) / 2;
+  }
+  const swing = str + tri > 0 ? tri / (str + tri) : 0.5;
+  return { swing: +swing.toFixed(3), feel: swing >= 0.6 ? 'swung' : swing <= 0.45 ? 'straight' : 'mixed' };
+}
+
+// ---- tempo drift: live-played songs (older film songs, qawwali, folk) wander off a fixed grid. For every
+// 4-bar window, find where the beats really fall relative to the grid; driftMs = how far they stray.
+export function gridDrift(smooth, ph, period, fps, at) {
+  const win = 16 * period, maxShift = Math.round(0.09 * fps), dev = [], weight = [];
+  for (let w0 = ph; w0 + win < smooth.length - maxShift - 1; w0 += win) {
+    let best = -1, bestD = 0;
+    for (let d = -maxShift; d <= maxShift; d += 0.5) {
+      let s = 0; for (let p = w0 + d; p < w0 + win + d; p += period) if (p >= 0) s += at(smooth, p);
+      if (s > best) { best = s; bestD = d; }
+    }
+    dev.push(bestD / fps * 1000); weight.push(best);
+  }
+  if (!dev.length) return { gridDev: [], driftMs: 0 };
+  const strong = percentile(weight, 0.5) * 0.3, used = dev.filter((_, i) => weight[i] > strong);
+  const med = percentile(used, 0.5);
+  return { gridDev: dev.map(v => Math.round(v - med)), driftMs: driftFromDev(used) };
+}
+// Real drift is gradual (a live band slowly pushing or dragging). A sudden jump of >= 45 ms between neighbouring
+// windows is the grid search slipping onto the hats / off-beat, not the song moving: those steps are ignored.
+export function driftFromDev(dev) {
+  let path = 0, lo = 0, hi = 0;
+  for (let i = 1; i < dev.length; i++) {
+    const step = dev[i] - dev[i - 1];
+    if (Math.abs(step) < 45) { path += step; lo = Math.min(lo, path); hi = Math.max(hi, path); }
+  }
+  return Math.round((hi - lo) / 2);
+}
 
 // ---- sections: novelty at 8-bar boundaries, labelled by rules
 export function detectSections(bars, { beatOffset, bar, duration, firstLoud = 0 }) {
@@ -275,5 +332,5 @@ export function toJSON(an) {
   return { ...an, wave: Array.from(an.wave, v => +v.toFixed(3)), waveLow: Array.from(an.waveLow, v => +v.toFixed(3)) };
 }
 export function fromJSON(o) {
-  return { ...o, wave: Float32Array.from(o.wave), waveLow: Float32Array.from(o.waveLow) };
+  return { ...o, ...(o.gridDev ? { driftMs: driftFromDev(o.gridDev) } : {}), wave: Float32Array.from(o.wave), waveLow: Float32Array.from(o.waveLow) };
 }

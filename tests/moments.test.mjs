@@ -96,3 +96,47 @@ test('never plays into the outro: exits stop at the last chorus/drop, low-energy
   const r2 = exitPoints(A.an, { earliest: 60, target: 60, latest: 110 });   // end of drop (loud) and end of breakdown (quiet)
   assert.deepEqual(r2.points.map(p => p.bar), [40], 'the quiet end of the breakdown is skipped while a high point exists');
 });
+
+// ---- handbook rules: groove feel, tempo drift, key as heard, vocal tempo window
+const ctx0 = { effA: 124, earliest: 75, latest: 80, minStartPos: 0, energyMatch: 0.5 };
+
+test('a swung / 6-8 groove never long-blends into a straight one: echo out instead', () => {
+  const A = song('A', { layout }), B = song('B', { bpm: 125, layout });
+  A.an.feel = 'straight'; B.an.feel = 'swung';
+  const ms = findMoments(A, B, ctx0);
+  assert.ok(!ms.some(m => m.type === 'phraseBlend' || m.type === 'beatLock'), ms.map(m => m.type).join());
+  assert.ok(ms.some(m => m.type === 'echoOut'));
+  B.an.feel = 'mixed';   // unknown feel: no restriction
+  assert.ok(findMoments(A, B, ctx0).some(m => m.type === 'phraseBlend'));
+});
+
+test('a drifting (live-played) song gets only short 8-beat overlaps and no Beat Lock', () => {
+  const A = song('A', { layout }), B = song('B', { bpm: 125, layout });
+  B.an.driftMs = 55;
+  const ms = findMoments(A, B, ctx0);
+  assert.ok(!ms.some(m => m.type === 'beatLock'));
+  const pb = ms.find(m => m.type === 'phraseBlend');
+  assert.ok(pb && pb.meta.L === 8, `blend length ${pb?.meta.L}`);
+});
+
+test('key as heard: a clash lowers a long blend, a matching key raises it; pitching moves the key', () => {
+  const mk = (ka, kb, bpmB = 124) => {
+    const A = song('A', { layout }), B = song('B', { bpm: bpmB, layout });
+    A.key = ka; B.key = kb;
+    return findMoments(A, B, { ...ctx0, allow: new Set(['phraseBlend']) })[0];
+  };
+  const same = mk('8A', '8A'), clash = mk('8A', '2B'), none = mk(null, null);
+  assert.ok(same.score > none.score && none.score > clash.score, `${same.score} ${none.score} ${clash.score}`);
+  assert.match(clash.reason, /keys clash/);
+  // B at 117 BPM is pitched +6% to 124: its 1A sounds as 8A (one semitone up) -> same key
+  const pitched = mk('8A', '1A', 117);
+  assert.match(pitched.reason, /8A → 8A \(1A pitched\): same key/);
+});
+
+test('B entering on its chorus (vocals) needs the tempo inside the 5% vocal window', () => {
+  const A = song('A', { layout }), B = song('B', { bpm: 117.5, layout });   // 5.5% apart
+  for (const s of B.an.sections) s.drums = false;
+  const pb = findMoments(A, B, { ...ctx0, allow: new Set(['phraseBlend']) })[0];
+  assert.ok(pb, 'still blends');
+  assert.equal(pb.meta.bEntry, B.an.mixIn, `enters on the intro, not mid-chorus: ${pb.reason}`);
+});

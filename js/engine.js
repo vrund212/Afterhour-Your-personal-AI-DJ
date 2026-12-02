@@ -1,5 +1,5 @@
 // Audio engine: two decks. Chain per deck:
-//   source -> main gain -> bass EQ -> mid EQ -> treble EQ -> high-pass -> fader -> out
+//   source -> main gain -> trim (loudness levelling) -> bass EQ -> mid EQ -> treble EQ -> high-pass -> fader -> out
 //   fader -> echo send -> delay (+ feedback 0.45) -> low-pass 3 kHz -> out   (tail rings after the fader closes)
 //   loop-roll source -> bass EQ (the main source keeps its position, muted)
 import { posAt, rateAt, timeAt, beatPos, bStart } from './timing.js';
@@ -9,7 +9,7 @@ export class Deck {
   constructor(ctx, out, name) {
     this.ctx = ctx; this.name = name;
     const c = ctx;
-    this.main = c.createGain();
+    this.main = c.createGain(); this.trim = c.createGain();
     this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 220;
     this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 1200; this.mid.Q.value = 0.8;
     this.high = c.createBiquadFilter(); this.high.type = 'highshelf'; this.high.frequency.value = 3500;
@@ -20,7 +20,7 @@ export class Deck {
     this.delay = c.createDelay(4); this.delay.delayTime.value = 0.5;
     this.fb = c.createGain(); this.fb.gain.value = 0.45;
     this.echoLp = c.createBiquadFilter(); this.echoLp.type = 'lowpass'; this.echoLp.frequency.value = 3000;
-    this.main.connect(this.low); this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.hp); this.hp.connect(this.fader);
+    this.main.connect(this.trim); this.trim.connect(this.low); this.low.connect(this.mid); this.mid.connect(this.high); this.high.connect(this.hp); this.hp.connect(this.fader);
     this.fader.connect(out); this.fader.connect(this.meter);
     this.fader.connect(this.send); this.send.connect(this.delay); this.delay.connect(this.fb); this.fb.connect(this.delay); this.delay.connect(this.echoLp); this.echoLp.connect(out);
     this.track = null; this.src = null; this.loopSrc = null; this.anchor = null; this.onEnded = null;
@@ -36,7 +36,11 @@ export class Deck {
     this.stopLoop();
   }
   setEcho(sec) { this.delay.delayTime.setValueAtTime(Math.min(3.9, Math.max(0.05, sec)), this.ctx.currentTime); }
-  load(track) { this.stop(); this.track = track; this.anchor = null; }
+  load(track) {
+    this.stop(); this.track = track; this.anchor = null;
+    const g = Math.pow(10, (track?.an?.gainDb || 0) / 20), t = this.ctx.currentTime;
+    this.trim.gain.cancelScheduledValues(t); this.trim.gain.setValueAtTime(g, t);
+  }
   start(when, offset, rate) {
     this.stop();
     const s = this.ctx.createBufferSource();
@@ -55,7 +59,7 @@ export class Deck {
     if (!this.track?.buffer || !this.anchor) return;
     const an = this.track.an, p = this.pos(t), len = beats * an.beatLen, s = this.ctx.createBufferSource();
     s.buffer = this.track.buffer; s.loop = true; s.loopStart = p; s.loopEnd = Math.min(this.track.buffer.duration, p + len);
-    s.playbackRate.value = this.rate(t); s.connect(this.low);
+    s.playbackRate.value = this.rate(t); s.connect(this.trim);
     s.start(t, p); s.stop(Math.max(t + len, until));
     this.main.gain.setValueAtTime(0, t); this.main.gain.setValueAtTime(1, Math.max(t + len, until));
     this.stopLoop(); this.loopSrc = s;

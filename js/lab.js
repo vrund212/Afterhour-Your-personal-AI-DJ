@@ -14,7 +14,9 @@ for (const [k, v] of Object.entries(MOVES)) $('#moveFilter').insertAdjacentHTML(
 
 function audioCtx() {
   if (L.ctx) return L.ctx;
-  const ctx = L.ctx = S.ctx = new AudioContext({ latencyHint: 'playback' }), out = ctx.createGain(); out.connect(ctx.destination);
+  const ctx = L.ctx = S.ctx = new AudioContext({ latencyHint: 'playback' }), out = ctx.createGain(), lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;   // same limiter as the main mix
+  out.connect(lim); lim.connect(ctx.destination);
   L.decks.A = new Deck(ctx, out, 'A'); L.decks.B = new Deck(ctx, out, 'B');
   requestAnimationFrame(draw);
   return ctx;
@@ -32,7 +34,7 @@ async function loadSong(side, c) {
     if (S.config.whisper && c.source !== 'file') await checkTranscript(c);
     c.buffer = await ctx.decodeAudioData(bytes.slice(0));
     L[side] = c; L.decks[side].load(c);
-    info.innerHTML = `<b>${esc(c.title)}</b> · ${esc(c.artist)}<small>${an.bpm.toFixed(2)} BPM · key ${c.key || an.key}${c.key ? '' : '*'} · ${fmt(an.duration)} · grid conf ${an.confidence.toFixed(1)} · first main part ends ${fmt(an.firstMainEnd)} · outro ${fmt(an.outroStart)}${c.timed ? ` · ${c.timed.words.length} timed words (L${c.timed.level})` : ' · no timed lyrics'}</small><small>${an.sections.map(s => `${s.type}${s.drums ? '(drums)' : ''} ${fmt(s.start)}`).join(' · ')}</small>`;
+    info.innerHTML = `<b>${esc(c.title)}</b> · ${esc(c.artist)}<small>${an.bpm.toFixed(2)} BPM · key ${c.key || an.key}${c.key ? '' : '*'} · ${fmt(an.duration)} · grid conf ${an.confidence.toFixed(1)} · ${an.feel || '?'} feel · drift ${an.driftMs ?? '?'} ms · trim ${an.gainDb != null ? (an.gainDb > 0 ? '+' : '') + an.gainDb + ' dB' : '?'} · first main part ends ${fmt(an.firstMainEnd)} · outro ${fmt(an.outroStart)}${c.timed ? ` · ${c.timed.words.length} timed words (L${c.timed.level})` : ' · no timed lyrics'}</small><small>${an.sections.map(s => `${s.type}${s.drums ? '(drums)' : ''} ${fmt(s.start)}`).join(' · ')}</small>`;
     drawStrip(el.querySelector('.labsec'), an);
   } catch (e) { info.textContent = `Failed: ${e.message}`; }
 }

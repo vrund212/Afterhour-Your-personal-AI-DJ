@@ -22,3 +22,33 @@ export function keyDistance(a, b) {
   const na = parseInt(a), nb = parseInt(b), d = Math.min((na - nb + 12) % 12, (nb - na + 12) % 12);
   return d + (a.slice(-1) !== b.slice(-1) && d ? 1 : 0);
 }
+
+// Without key lock, playing a song faster raises its key: 12 x log2(rate) semitones (~6% = one semitone).
+// One semitone up is 7 steps clockwise on the Camelot wheel. detune = how far it sits between two keys.
+export function shiftKey(code, rate) {
+  if (!code) return { code: null, semis: 0, detune: 0 };
+  const semis = 12 * Math.log2(rate || 1), n = Math.round(semis), num = parseInt(code);
+  return { code: `${((num - 1 + 7 * n) % 12 + 12) % 12 + 1}${code.slice(-1)}`, semis, detune: Math.abs(semis - n) };
+}
+// How well key b follows key a (handbook: the Camelot moves). fit 1 = seamless, 0 = clash.
+export function harmonicFit(a, b) {
+  if (!a || !b) return null;
+  const na = parseInt(a), nb = parseInt(b), la = a.slice(-1), lb = b.slice(-1), up = (nb - na + 12) % 12, step = Math.min(up, 12 - up);
+  if (a === b) return { fit: 1, label: 'same key' };
+  if (na === nb) return { fit: 0.9, label: 'relative major/minor' };
+  if (la === lb && step === 1) return { fit: 0.85, label: 'one step on the wheel' };
+  if (la !== lb && step === 1) return { fit: 0.55, label: 'diagonal on the wheel' };
+  if (la === lb && up === 2) return { fit: 0.6, label: 'energy lift (+1 tone)', lift: true };
+  if (la === lb && up === 7) return { fit: 0.5, label: 'energy boost (+1 semitone)', lift: true };
+  return { fit: 0, label: 'keys clash' };
+}
+// keys as they will sound: each song's key moved by its playback rate; trust a detected key by its confidence
+export function keyFitAt(A, rateA, B, rateB) {
+  const ka = keyOf(A), kb = keyOf(B); if (!ka || !kb) return null;
+  const sa = shiftKey(ka, rateA), sb = shiftKey(kb, rateB), h = harmonicFit(sa.code, sb.code);
+  const trust = c => c.key ? 1 : Math.max(0, Math.min(1, ((c.an?.keyConf ?? 0.5) - 0.3) / 0.4));
+  let detune = Math.abs((sa.semis - Math.round(sa.semis)) - (sb.semis - Math.round(sb.semis))); detune = Math.min(detune, 1 - detune);
+  let fit = h.fit, label = h.label;
+  if (detune > 0.3) { fit *= 0.5; label += ', pitched between keys'; }
+  return { ...h, fit, label: `${sa.code} → ${sb.code}${sb.code !== kb ? ` (${kb} pitched)` : ''}: ${label}`, trust: Math.min(trust(A), trust(B)) };
+}

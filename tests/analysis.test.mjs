@@ -56,3 +56,21 @@ test('key detection: A minor triad pad scores as 8A or its relative 8B', () => {
   const k = detectKey(x, SR);
   assert.ok(['8A', '8B'].includes(k.camelot), `key ${k.camelot} ${k.name}`);
 });
+
+test('groove feel: straight 8th hats vs triplet (6/8, swung) hats', () => {
+  const s = analyzeSignal(makeTrack({ bpm: 124, seconds: 90 }), SR), t = analyzeSignal(makeTrack({ bpm: 124, seconds: 90, triplet: true }), SR);
+  assert.equal(s.feel, 'straight', `swing ${s.swing}`); assert.equal(t.feel, 'swung', `swing ${t.swing}`);
+});
+
+test('tempo drift: a steady grid reads ~0 ms, a live-played wander is caught', () => {
+  const steady = analyzeSignal(makeTrack({ bpm: 124, seconds: 120 }), SR), live = analyzeSignal(makeTrack({ bpm: 124, seconds: 120, driftSec: 0.05 }), SR);
+  assert.ok(steady.driftMs <= 10, `steady ${steady.driftMs} ms`);
+  assert.ok(live.driftMs >= 30, `live ${live.driftMs} ms`);
+});
+
+test('loudness: a quiet master is raised, a loud one is not, peaks are respected', () => {
+  const loud = analyzeSignal(makeTrack({ seconds: 60, gain: 2 }), SR), quiet = analyzeSignal(makeTrack({ seconds: 60, gain: 0.9 }), SR);
+  assert.ok(loud.gainDb < 0 && quiet.gainDb > loud.gainDb + 4, `${quiet.gainDb} vs ${loud.gainDb}`);
+  assert.ok(Math.abs(loud.loudDb + loud.gainDb - (-11)) < 0.1, 'a loud master is turned down to the target');
+  assert.ok(quiet.peakDb + quiet.gainDb <= 2.01, 'a quiet one is raised only until its peaks sit 2 dB over full scale');
+});

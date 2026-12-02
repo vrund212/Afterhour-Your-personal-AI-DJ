@@ -3,10 +3,10 @@
 import { S, toast, octaveNear, pct, fmt, clamp } from './state.js';
 import { findMoments, finalScore, TUNE, lastExit } from './moments.js';
 import { scheduleMoment } from './engine.js';
-import { keyOf, keyCompat } from './keys.js';
+import { keyOf, keyCompat, keyFitAt } from './keys.js';
 import { MOVES } from './recipes.js';
 import { tempoMatch, nextGridPos, beatIndex } from './timing.js';
-import { pump, transcribeTick } from './crate.js';
+import { pump, transcribeTick, rememberPlayed } from './crate.js';
 import * as hooks from './hooks.js';
 import { fxTick } from './fx.js';
 
@@ -22,11 +22,13 @@ export function relEnergy(x) {
   let lo = Math.min(...es), hi = Math.max(...es); if (hi - lo < 0.15) { const m = (lo + hi) / 2; lo = m - 0.075; hi = m + 0.075; }
   return clamp((x - lo) / (hi - lo), 0, 1);
 }
+const rising = () => targetFor(S.playedLog.length + 1).e > targetFor(S.playedLog.length).e + 0.02;
 const energyMatch = c => clamp(1 - Math.abs(relEnergy(c.an.energy) - targetFor(S.playedLog.length).e) * 2, 0, 1);
 export function judge(c, refDeck) {
   const slot = S.playedLog.length, { e, bpm: T } = targetFor(slot), why = [];
   let s = c.textScore; const an = c.an;
-  if (c.textScore >= 2) why.push(`Matches the brief (${[c.genre, c.mood].filter(Boolean).join(', ') || 'tags'})`);
+  if (c.claudeFit != null) why.push(`Claude: fits the prompt ${c.claudeFit}/10 (${c.claudeWhy})`);
+  else if (c.textScore >= 2) why.push(`Matches the brief (${[c.genre, c.mood].filter(Boolean).join(', ') || 'tags'})`);
   if (c.langMatch) why.push(`Language match: ${S.plan.language}`);
   if (c.source === 'local' || c.source === 'file') { s += 1.5; why.push('From your own music'); }
   if (c.famous && S.plan?.crowdPleasers) { s += 1; why.push('Famous hit (crowd-pleasers asked for)'); }
@@ -40,9 +42,11 @@ export function judge(c, refDeck) {
   const rel = relEnergy(an.energy);
   s += 2.5 * (1 - Math.abs(rel - e) * 2.5);
   why.push(`Energy ${pct(rel)} of this crate vs planned ${pct(e)} for slot ${slot + 1}`);
-  const ka = keyOf(refDeck?.track), kb = keyOf(c), kc = keyCompat(ka, kb);
-  if (kc) { s += 1.2; why.push(`Key ${ka} → ${kb}: ${kc}`); }
-  else if (ka && kb) { s -= 0.5; why.push(`Key ${ka} → ${kb}: not harmonic (the move hides it)`); }
+  // keys as they will sound: B pitched to A's tempo (no key lock, ~6% = one semitone)
+  const kf = ref ? keyFitAt(refDeck.track, refDeck.rate(), c, ref / octaveNear(an.bpm, ref)) : null;
+  if (kf && kf.fit >= 0.85) { s += 1.2; why.push(`Key ${kf.label}`); }
+  else if (kf && kf.fit >= 0.5) { s += kf.lift && rising() ? 0.9 : 0.4; why.push(`Key ${kf.label}`); }
+  else if (kf) { s -= 0.5; why.push(`Key ${kf.label} (the move hides it)`); }
   const ly = c.lyrics;
   if (ly?.found && !ly.instrumental) {
     if (ly.themeHits?.length) { s += 0.7 * Math.min(3, ly.themeHits.length); why.push(`Lyrics touch on: ${ly.themeHits.join(', ')}`); }
@@ -62,7 +66,7 @@ export function liveCtx(A, extra = {}) {
   const earliest = Math.max(posA + TUNE.minLead * rate, target);
   return {
     effA: an.bpm * rate, target, earliest, latest: Math.max(target + TUNE.windowLatest, earliest + 1), minStartPos: posA + 0.6 * rate,
-    peak: targetFor(S.playedLog.length).e > 0.8, idf: k => S.wordIndex.idf(k), avoidExplicit: !!S.plan?.avoidExplicit, ...extra,
+    peak: targetFor(S.playedLog.length).e > 0.8, rising: rising(), idf: k => S.wordIndex.idf(k), avoidExplicit: !!S.plan?.avoidExplicit, ...extra,
   };
 }
 // a song that is not playing yet, imagined as a bridge: it leaves at its first right exit after its first chorus/drop
@@ -74,6 +78,13 @@ function hypoCtx(X) {
 // ---------------------------------------------------------------- decide (every 2 s) and lock (< 15 s away)
 export function decide() {
   const A = S.current; if (!A?.live || S.transition || !A.track?.an) return;
+  // commit: a chosen moment that is getting close is kept until it locks. Re-deciding only looks >= minLead ahead,
+  // so without this the close moment drops out of the search and the blend keeps sliding later (to the outro).
+  const t = S.tentative;
+  if (t && t.c === S.next && A.anchor) {
+    const startIn = A.timeAt(t.m.aTime) - t.m.lead * 60 / A.effBpm() - S.ctx.currentTime;
+    if (startIn > 0.3 && startIn < TUNE.minLead + 4) return;
+  }
   const a = A.track, ctxA = liveCtx(A), forced = runwayNext();
   if (forced?.status === 'failed' || forced?.status === 'played') { planRunway(); return; }
   let pool;
@@ -220,7 +231,7 @@ export function retire(deck) {
   if (t) { t.status = 'played'; t.buffer = null; t.bytes = null; S.wordIndex.remove(t.id); }
   deck.track = null; deck.anchor = null;
 }
-export function startedPlaying(c) { S.playedLog.push({ c, energy: c.an.energy, slot: S.playedLog.length }); S.recentArtists.push(c.artist); }
+export function startedPlaying(c) { S.playedLog.push({ c, energy: c.an.energy, slot: S.playedLog.length }); S.recentArtists.push(c.artist); rememberPlayed(c); }
 export function onDeckEnded(deck) {
   if (S.transition || deck !== S.current) return;
   retire(deck);

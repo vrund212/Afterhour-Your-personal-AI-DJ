@@ -56,3 +56,14 @@ test('tempo match picks half/double time', () => {
   assert.equal(tempoMatch(124, 63, false).mult, 1);
   near(nextGridPos({ beatOffset: 0.5, beatLen: 0.5 }, 3.2, 4), 4.5);
 });
+
+test('keys: pitch moves the key (+6% = one semitone = 7 steps on the wheel); handbook Camelot moves', async () => {
+  const { shiftKey, harmonicFit } = await import('../js/keys.js');
+  assert.equal(shiftKey('8A', 1.06).code, '3A');
+  assert.equal(shiftKey('8A', 1 / 1.06).code, '1A');
+  assert.equal(shiftKey('12B', 1).code, '12B');
+  assert.equal(harmonicFit('8A', '8B').label, 'relative major/minor');
+  assert.equal(harmonicFit('8A', '9A').fit, 0.85);
+  assert.ok(harmonicFit('8A', '10A').lift && harmonicFit('8A', '3A').lift);
+  assert.equal(harmonicFit('8A', '2B').fit, 0);
+});

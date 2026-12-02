@@ -33,7 +33,8 @@ export const RECIPES = {
       leadInBeats: 0, endBeat: 8, echoBeats: 1, steps: [
         [wb - 0.25, 'A', 'echoSend', 0.8, 'set'],                           // the word A sings goes into the echo
         [fadeFrom, 'A', 'fader', 1, 'set'], [0, 'A', 'fader', 0, 'ramp'],   // A gone by the bar line
-        [0, 'B', 'fader', 1, 'set'], [0, 'B', 'hp', 400, 'set'], [2, 'B', 'hp', 20, 'exp'],
+        [0, 'B', 'fader', 0.3, 'set'], [0.5, 'B', 'fader', 1, 'curve'],                   // B blooms in (its word stays clear)
+        [0, 'B', 'hp', 400, 'set'], [4, 'B', 'hp', 20, 'exp'],                            // thin first, full by the next bar
         [8, 'A', 'echoSend', 0, 'set'],                                    // tail rings ~2 bars
       ],
     };
@@ -46,9 +47,12 @@ export const RECIPES = {
   }),
   echoOut: () => ({
     leadInBeats: 0, endBeat: 8, echoBeats: 1, steps: [
-      [-4, 'A', 'echoSend', 0.9, 'set'], [-4, 'A', 'fader', 1, 'set'], [-1, 'A', 'fader', 0, 'ramp'],
-      [-2, 'A', 'loop', 1, 'set'],                                         // last beat repeats as a roll
-      [0, 'B', 'fader', 0, 'set'], [1, 'B', 'fader', 1, 'ramp'],
+      [-4, 'A', 'echoSend', 0, 'set'], [-2, 'A', 'echoSend', 0.9, 'ramp'],               // the echo swells in, no jump
+      [-4, 'A', 'fader', 1, 'set'], [0, 'A', 'fader', 0, 'curve'],                       // A melts into its echo
+      [-4, 'A', 'hp', 10, 'set'], [0, 'A', 'hp', 400, 'exp'],                            // ...thinning out
+      [-1, 'A', 'loop', 1, 'set'],                                                       // last beat repeats as a roll
+      [0, 'B', 'fader', 0, 'set'], [2, 'B', 'fader', 1, 'curve'],                        // B rises over 2 beats
+      [0, 'B', 'hp', 300, 'set'], [4, 'B', 'hp', 20, 'exp'],                             // and opens from thin to full
       [8, 'A', 'echoSend', 0, 'set'],
     ],
   }),
@@ -57,15 +61,19 @@ export const RECIPES = {
     return {
       leadInBeats: h, endBeat: h, echoBeats: 1, steps: [
         [-h, 'B', 'fader', 0, 'set'], [-h, 'B', 'bass', -26, 'set'], [0, 'B', 'fader', 1, 'curve'], [0, 'B', 'bass', 0, 'set'],
-        [0, 'A', 'bass', -26, 'set'], [0, 'A', 'high', 0, 'set'], [h, 'A', 'high', -12, 'ramp'],
-        [0, 'A', 'fader', 1, 'set'], [h, 'A', 'fader', 0, 'curve'],
+        [-h, 'B', 'mid', -10, 'set'], [-h / 2, 'B', 'mid', -10, 'set'], [0, 'B', 'mid', 0, 'ramp'],   // hats first, then melody
+        [0, 'A', 'bass', -26, 'set'],                                                                // bass swap on the one
+        [0, 'A', 'mid', 0, 'set'], [h / 2, 'A', 'mid', -9, 'ramp'],                                  // A's vocal tucks under B's
+        [0, 'A', 'high', 0, 'set'], [h, 'A', 'high', -12, 'ramp'],
+        [-h, 'A', 'fader', 1, 'set'], [0, 'A', 'fader', 0.8, 'ramp'], [h, 'A', 'fader', 0, 'curve'],   // headroom: no bump at the swap
       ],
     };
   },
   filterCut: () => ({
-    leadInBeats: 4, endBeat: 0.5, echoBeats: 1, steps: [
+    leadInBeats: 0, endBeat: 8, echoBeats: 1, steps: [
       [-8, 'A', 'hp', 10, 'set'], [0, 'A', 'hp', 1800, 'exp'], [-8, 'A', 'fader', 1, 'set'], [0, 'A', 'fader', 0, 'curve'],
-      [-4, 'B', 'fader', 0, 'set'], [0, 'B', 'fader', 1, 'curve'],
+      [-2, 'A', 'echoSend', 0, 'set'], [-1, 'A', 'echoSend', 0.8, 'ramp'], [8, 'A', 'echoSend', 0, 'set'],   // tail covers the change
+      [0, 'B', 'fader', 0, 'set'], [2, 'B', 'fader', 1, 'curve'], [0, 'B', 'hp', 300, 'set'], [4, 'B', 'hp', 20, 'exp'],
     ],
   }),
 };
