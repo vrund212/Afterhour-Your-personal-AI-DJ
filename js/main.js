@@ -9,6 +9,7 @@ import { Deck } from './engine.js';
 import { setLanguages } from './words.js';
 import { initFx, fireNow } from './fx.js';
 import * as hooks from './hooks.js';
+import { initVibe } from './vibe.js';
 import { curate, recentArtists, reserveSearch, archiveSearch, rowCandidate, searchCatalogs, pump, loadLibrary, localCandidate, fileCandidate, toCandidate, jamendoCandidate, audius, jamendo, usable, textScore, prepareLibrary } from './crate.js';
 import { tick, loadOpener, blendNow, replan, addRequest, onRequestReady, onSongReady, cancelTransition, onDeckEnded, unloadNext, startedPlaying, targetFor, planRunway } from './brain.js';
 import { updateDeckUI, updateText, renderPlan, renderCrate, renderLibraryInfo, renderRequests, renderHistory, logDecision, exportSet, draw, setMix, setBuild, renderSources } from './ui.js';
@@ -189,5 +190,5 @@ window.__dj = S;   // debug handle (console: __dj.tentative, __dj.transition, __
 (async () => {
   try { setLanguages(await (await fetch('languages.json')).json()); } catch { }
   try { S.config = await (await fetch('/api/config')).json(); } catch { }
-  renderSources(); loadLibrary();
+  renderSources(); loadLibrary(); initVibe();
 })();
